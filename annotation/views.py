@@ -1,9 +1,9 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Image
+
 from .forms import ImageForm
 
 from django.http import JsonResponse
-from .models import Annotation, Image
+from .models import Annotation, UploadedImage
 import json
 
 from django.views.decorators.csrf import csrf_exempt
@@ -12,7 +12,7 @@ def save_annotations(request):
     if request.method == 'POST':
         data = json.loads(request.body)
         image_id = data.get('image_id')
-        image = Image.objects.get(id=image_id)
+        image = UploadedImage.objects.get(id=image_id)
         boxes = data.get('boxes', [])
         for box in boxes:
             Annotation.objects.create(
@@ -33,6 +33,7 @@ def home(request):
 
 
 #upload page view
+# views.py
 def upload_image(request):
     if request.method == 'POST':
         form = ImageForm(request.POST, request.FILES)
@@ -44,9 +45,7 @@ def upload_image(request):
     return render(request, 'annotation/upload.html', {'form': form})
 
 
+
 def annotate_image(request, image_id):
-    image = get_object_or_404(Image, id=image_id)
+    image = get_object_or_404(UploadedImage, id=image_id)
     return render(request, 'annotation/annotate.html', {'image': image})
-
-
-

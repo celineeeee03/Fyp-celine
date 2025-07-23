@@ -1,8 +1,8 @@
 from django import forms
-from .models import Image
+from .models import UploadedImage
 
 class ImageForm(forms.ModelForm):
     class Meta:
-        model = Image
+        model = UploadedImage
         fields = ['image']
         

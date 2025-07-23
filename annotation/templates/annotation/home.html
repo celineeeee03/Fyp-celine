@@ -1,10 +1,14 @@
+{% load static %}
 <!DOCTYPE html>
 <html>
 <head>
     <title>Home - Vehicle Annotation</title>
+    <link rel="stylesheet" href="{% static 'annotation/css/home.css' %}">
 </head>
 <body>
     <h1>Welcome to the Vehicle Annotation Tool</h1>
-    <a href="{% url 'upload_image' %}">Upload Image</a>
+    <button onclick="goToUpload()">Go to Upload Page</button>
+
+    <script src="{% static 'annotation/js/home.js' %}" defer></script>
 </body>
 </html>
