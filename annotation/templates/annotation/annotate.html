@@ -1,115 +1,59 @@
+{% load static %}
+
 <!DOCTYPE html>
 <html>
 <head>
     <title>Annotate Image</title>
-    <style>
-        #container {
-            position: relative;
-            display: inline-block;
-        }
-
-        #image {
-            max-width: 100%;
-        }
-
-        #canvas {
-            position: absolute;
-            top: 0;
-            left: 0;
-            cursor: crosshair;
-        }
-
-        .box {
-            position: absolute;
-            border: 2px solid red;
-        }
-    </style>
+    <link rel="stylesheet" href="{% static 'annotation/css/annotation.css' %}">
+    
 </head>
 <body>
-    <h2>Annotate Image</h2>
+    <h1>Annotate Image</h1>
+    
+    <div id="annotation-panel">
+    <button id="undo-btn">Undo</button>
+    <button id="redo-btn">Redo</button>
+    </div>
 
-    <div id="container">
-        <img id="image" src="{{ image.image.url }}" alt="Annotate" data-image-id="{{ image.id }}" onload="resizeCanvas()">
+    <div id="annotation-panel">
+    <label for="color-picker">Choose color:</label>
+    </div>
+
+    <select id="vehicle-class">
+    <option value="Car">Car</option>
+    <option value="Bus">Bus</option>
+    <option value="Motorcycle">Motorcycle</option>
+    </select>
+
+    <div id="class-color-selectors">
+    <label>
+        Car: <input type="color" class="color-picker" data-class="Car" value="#FF0000">
+    </label>
+    <label>
+        Bus: <input type="color" class="color-picker" data-class="Bus" value="#00FF00">
+    </label>
+    <label>
+        Motorcycle: <input type="color" class="color-picker" data-class="Motorcycle" value="#0000FF">
+    </label>
+</div>
+
+    <div id="image-container">
+        <img src="{{ image.image.url }}" id="image-to-annotate" />
         <canvas id="canvas"></canvas>
     </div>
 
-    <button onclick="submitAnnotations()">Submit Annotations</button>
+    <div id="annotation-list">
+        <h3>Annotation Details</h3>
+        <ul id="shapes"></ul>
+    </div>
 
-    <script>
-        const canvas = document.getElementById('canvas');
-        const img = document.getElementById('image');
-        const ctx = canvas.getContext('2d');
-        let startX, startY, isDrawing = false;
-        const boxes = [];
+    
 
-        function resizeCanvas() {
-            canvas.width = img.width;
-            canvas.height = img.height;
-        }
 
-        canvas.addEventListener('mousedown', function(e) {
-            startX = e.offsetX;
-            startY = e.offsetY;
-            isDrawing = true;
-        });
 
-        canvas.addEventListener('mousemove', function(e) {
-            if (!isDrawing) return;
-            const width = e.offsetX - startX;
-            const height = e.offsetY - startY;
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            redrawBoxes();
-            ctx.strokeStyle = 'red';
-            ctx.strokeRect(startX, startY, width, height);
-        });
+    
 
-        canvas.addEventListener('mouseup', function(e) {
-            isDrawing = false;
-            const endX = e.offsetX;
-            const endY = e.offsetY;
-            const rect = {
-                x: Math.min(startX, endX),
-                y: Math.min(startY, endY),
-                width: Math.abs(endX - startX),
-                height: Math.abs(endY - startY),
-                label: prompt("Enter label for this annotation:") || 'unlabeled'
-            };
-            boxes.push(rect);
-            redrawBoxes();
-        });
 
-        function redrawBoxes() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            boxes.forEach(box => {
-                ctx.strokeStyle = 'red';
-                ctx.strokeRect(box.x, box.y, box.width, box.height);
-                ctx.fillStyle = 'red';
-                ctx.font = "14px Arial";
-                ctx.fillText(box.label, box.x + 4, box.y + 14);
-            });
-        }
-
-        function submitAnnotations() {
-            const imageId = img.dataset.imageId;
-            fetch('/save_annotations/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': '{{ csrf_token }}'
-                },
-                body: JSON.stringify({
-                    image_id: imageId,
-                    boxes: boxes
-                })
-            })
-            .then(response => {
-                if (response.ok) {
-                    alert('Annotations saved!');
-                } else {
-                    alert('Failed to save annotations.');
-                }
-            });
-        }
-    </script>
+    <script src="{% static 'annotation/js/annotation.js' %}" defer></script>
 </body>
 </html>

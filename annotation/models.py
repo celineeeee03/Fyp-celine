@@ -3,16 +3,16 @@ from django.db import models
 # use django to create database migrations
 
 # create tables 
-class Image(models.Model):
-    image = models.ImageField(upload_to='images/') # file path to uploaded image 
-    uploaded_at = models.DateTimeField(auto_now_add=True) #auto-filled timestamp
+# class Image(models.Model):
+#     image = models.ImageField(upload_to='images/') # file path to uploaded image 
+#     uploaded_at = models.DateTimeField(auto_now_add=True) #auto-filled timestamp
 
 class UploadedImage(models.Model):
-    image = models.ImageField(upload_to='uploaded_images/')
+    image = models.ImageField(upload_to='images/')
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
 class Annotation(models.Model):
-    image = models.ForeignKey(Image, on_delete=models.CASCADE)
+    image = models.ForeignKey(UploadedImage, on_delete=models.CASCADE)
     
     # store bouding box coordinates 
     x = models.FloatField()

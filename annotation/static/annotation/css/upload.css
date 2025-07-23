@@ -1,0 +1,17 @@
+body {
+    font-family: sans-serif;
+    margin: 40px;
+    background-color: #fafafa;
+}
+
+form {
+    margin-bottom: 20px;
+}
+
+button {
+    background-color: #28a745;
+    color: white;
+    padding: 8px 16px;
+    border: none;
+    cursor: pointer;
+}
