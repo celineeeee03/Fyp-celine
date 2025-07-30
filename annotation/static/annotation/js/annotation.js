@@ -27,7 +27,7 @@ if (colorPicker) {
 // Load image and annotations from backend
 async function loadImageAndAnnotations() {
     try {
-        const response = await fetch(`/api/get-annotations/${imageId}/`);
+        const response = await fetch(`/get-annotations/${imageId}/`);
         if (!response.ok) throw new Error("Failed to fetch annotation data");
 
         const data = await response.json();
@@ -53,6 +53,7 @@ async function loadImageAndAnnotations() {
                 }));
             } else {
                 shapes = [];
+                console.log("No annotation data found, skipping load.");
             }
 
             drawAll();

@@ -8,7 +8,7 @@ document.getElementById('uploadForm').addEventListener('submit', async function(
   e.preventDefault();
   const formData = new FormData(this);
 
-  const response = await fetch('/api/upload-image/', {
+  const response = await fetch('/upload-image/', {
     method: 'POST',
     body: formData
   });
