@@ -1,23 +1,24 @@
-{% load static %}
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Upload Image</title>
-    <link rel="stylesheet" href="{% static 'annotation/css/upload.css' %}">
-</head>
-<body>
-    <h1>Upload Image</h1>
-    <form method="POST" enctype="multipart/form-data">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Upload</button>
-    </form>
+<form id="uploadForm" enctype="multipart/form-data">
+  <input type="file" name="image" accept="image/*" required />
+  <button type="submit">Upload</button>
+</form>
 
-    {% if uploaded_image %}
-        <p>{{ message }}</p>
-        <img src="{{ uploaded_image.image.url }}" alt="Uploaded Image" width="300">
-    {% endif %}
+<script>
+document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const formData = new FormData(this);
 
-    <script src="{% static 'annotation/js/upload.js' %}" defer></script>
-</body>
-</html>
+  const response = await fetch('/api/upload-image/', {
+    method: 'POST',
+    body: formData
+  });
+
+  const data = await response.json();
+  if (data.status === 'success') {
+    const imageId = data.image_id;
+    window.location.href = `/annotate/${imageId}/`; // Step 3
+  } else {
+    alert('Upload failed: ' + data.message);
+  }
+});
+</script>

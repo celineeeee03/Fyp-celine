@@ -1,59 +1,46 @@
 {% load static %}
-
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Annotate Image</title>
-    <link rel="stylesheet" href="{% static 'annotation/css/annotation.css' %}">
-    
+  <title>Annotation Page</title>
 </head>
 <body>
-    <h1>Annotate Image</h1>
-    
-    <div id="annotation-panel">
-    <button id="undo-btn">Undo</button>
-    <button id="redo-btn">Redo</button>
-    </div>
-
-    <div id="annotation-panel">
-    <label for="color-picker">Choose color:</label>
-    </div>
-
-    <select id="vehicle-class">
+  <h1>Annotate Image</h1>
+  <div id="vehicle-class-container">
+  <label for="vehicle-class">Vehicle Class:</label>
+  <select id="vehicle-class">
     <option value="Car">Car</option>
     <option value="Bus">Bus</option>
     <option value="Motorcycle">Motorcycle</option>
-    </select>
+  </select>
 
-    <div id="class-color-selectors">
-    <label>
-        Car: <input type="color" class="color-picker" data-class="Car" value="#FF0000">
-    </label>
-    <label>
-        Bus: <input type="color" class="color-picker" data-class="Bus" value="#00FF00">
-    </label>
-    <label>
-        Motorcycle: <input type="color" class="color-picker" data-class="Motorcycle" value="#0000FF">
-    </label>
-</div>
+  </div>
 
-    <div id="image-container">
-        <img src="{{ image.image.url }}" id="image-to-annotate" />
-        <canvas id="canvas"></canvas>
-    </div>
 
-    <div id="annotation-list">
-        <h3>Annotation Details</h3>
-        <ul id="shapes"></ul>
-    </div>
-
-    
+  <link rel="stylesheet" href="{% static 'annotation/css/annotation.css' %}">
+  <div id="image-container" >
+  <img id="image-to-annotate" />
+  <canvas id="canvas"></canvas>
+  </div>
+  
 
 
 
-    
+  <h2>Annotation Coordinates</h2>
+  <ul id="shapes" style="max-height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px;"></ul>
+
+  
+  
 
 
-    <script src="{% static 'annotation/js/annotation.js' %}" defer></script>
+
+
+  <!-- Safe rendering of image_id -->
+  <script>
+    window.imageId = "{{ image_id }}";
+  </script>
+
+  <!-- Load external JS file -->
+  <script src="{% static 'annotation/js/annotation.js' %}"></script>
 </body>
 </html>

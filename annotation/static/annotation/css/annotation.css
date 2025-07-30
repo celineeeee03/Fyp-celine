@@ -35,3 +35,7 @@ body {
     max-height: 150px;
     overflow-y: auto;
 }
+
+#vehicle-class-container{
+    position: relative;
+}

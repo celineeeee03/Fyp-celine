@@ -18,10 +18,12 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from annotation import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('annotation.urls')),  # includes URLs from your app
+    path('annotate/<int:image_id>/', views.annotate_image, name='annotate_image'),
 ]
 
 
