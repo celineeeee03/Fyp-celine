@@ -2,31 +2,19 @@ const image = document.getElementById('image-to-annotate');
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
-
 let startX = 0;
 let startY = 0;
 let drawing = false;
 let shapes = [];
 let undoStack = [];
 
-// Define colors for each class
 let classColors = {
     Car: '#FF0000',
     Bus: '#00FF00',
     Motorcycle: '#0000FF'
 };
 
-// Set canvas size and position when image loads
-image.onload = () => {
-
-    canvas.width = image.clientWidth;
-    canvas.height = image.clientHeight;
-
-    canvas.style.width = image.clientWidth + "px";
-    canvas.style.height = image.clientHeight + "px";
-};
-
-// Track current selected class color (if you have a general color picker)
+const imageId = window.imageId;
 const colorPicker = document.getElementById('color-picker');
 let currentColor = colorPicker ? colorPicker.value : '#FF0000';
 
@@ -36,7 +24,49 @@ if (colorPicker) {
     });
 }
 
-// Mouse events
+// Load image and annotations from backend
+async function loadImageAndAnnotations() {
+    try {
+        const response = await fetch(`/api/get-annotations/${imageId}/`);
+        if (!response.ok) throw new Error("Failed to fetch annotation data");
+
+        const data = await response.json();
+
+        // Load the image
+        image.src = data.image_url;
+
+        image.onload = () => {
+            canvas.width = image.clientWidth;
+            canvas.height = image.clientHeight;
+            canvas.style.width = image.clientWidth + "px";
+            canvas.style.height = image.clientHeight + "px";
+
+            // Safely load annotations if they exist
+            if (Array.isArray(data.annotations)) {
+                shapes = data.annotations.map(box => ({
+                    x: box.x,
+                    y: box.y,
+                    w: box.width,
+                    h: box.height,
+                    label: box.label,
+                    color: classColors[box.label] || '#000'
+                }));
+            } else {
+                shapes = [];
+            }
+
+            drawAll();
+            updateShapeList();
+        };
+
+    } catch (error) {
+        console.error("Error loading image or annotations:", error);
+    }
+}
+
+
+
+// Mouse Events for Manual Drawing
 canvas.addEventListener('mousedown', (e) => {
     drawing = true;
 
@@ -77,6 +107,7 @@ canvas.addEventListener('mouseup', () => {
     updateShapeList();
 });
 
+// Draw all boxes
 function drawAll() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     for (const shape of shapes) {
@@ -90,16 +121,20 @@ function drawAll() {
     }
 }
 
+// Update list below canvas (optional)
 function updateShapeList() {
     const list = document.getElementById('shapes');
+    if (!list) return;
+
     list.innerHTML = '';
     shapes.forEach((shape, index) => {
         const li = document.createElement('li');
-        li.textContent = `Box ${index + 1}: (${shape.x.toFixed(1)}, ${shape.y.toFixed(1)}, ${shape.w.toFixed(1)}, ${shape.h.toFixed(1)})`;
+        li.textContent = `Box ${index + 1}: (${shape.x.toFixed(1)}, ${shape.y.toFixed(1)}, ${shape.w.toFixed(1)}, ${shape.h.toFixed(1)}) - ${shape.label}`;
         list.appendChild(li);
     });
 }
 
+// Undo/Redo functionality
 function undo() {
     if (shapes.length > 0) {
         undoStack.push(shapes.pop());
@@ -116,19 +151,24 @@ function redo() {
     }
 }
 
-// Setup button listeners
+// Event listeners for buttons
 document.addEventListener('DOMContentLoaded', () => {
+    loadImageAndAnnotations(); 
     const undoBtn = document.getElementById('undo-btn');
     const redoBtn = document.getElementById('redo-btn');
 
     if (undoBtn) undoBtn.addEventListener('click', undo);
     if (redoBtn) redoBtn.addEventListener('click', redo);
 
-    // Color pickers for each class (if multiple)
+    // Color pickers per class (optional)
     document.querySelectorAll('.color-picker').forEach(picker => {
         picker.addEventListener('input', (e) => {
             const vehicleClass = e.target.getAttribute('data-class');
             classColors[vehicleClass] = e.target.value;
         });
     });
+
+    
 });
+
+
