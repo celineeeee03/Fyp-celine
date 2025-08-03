@@ -3,9 +3,17 @@
 <html>
 <head>
   <title>Annotation Page</title>
+    <style> 
+    button {
+    padding: 10px;
+	}
+  </style>
 </head>
 <body>
   <h1>Annotate Image</h1>
+  
+  <th> <button id="auto_annotate" type="auto_annotate">Auto Annotate</button></th>
+
   <div id="vehicle-class-container">
   <label for="vehicle-class">Vehicle Class:</label>
   <select id="vehicle-class">
@@ -42,5 +50,24 @@
 
   <!-- Load external JS file -->
   <script src="{% static 'annotation/js/annotation.js' %}"></script>
+
+  <script>
+  document.getElementById('auto_annotate').addEventListener('auto_annotate', async function(e) {
+    e.preventDefault();
+
+    const response = await fetch('/upload-image/', {
+      method: 'POST',
+      body: formData
+    });
+
+    const data = await response.json();
+    if (data.status === 'success') {
+      const imageId = data.image_id;
+      window.location.href = `/annotate/${imageId}/`; // Step 3
+    } else {
+      alert('Upload failed: ' + data.message);
+    }
+  });
+  </script>
 </body>
 </html>

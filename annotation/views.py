@@ -8,6 +8,8 @@ from django.shortcuts import get_object_or_404
 from django.shortcuts import render
 from rest_framework.permissions import AllowAny
 
+from .auto_annotation_YOLO import auto2
+
 
 class UploadImageView(APIView):
     def post(self, request, *args, **kwargs):
@@ -80,12 +82,30 @@ class GetAnnotationsAPIView(APIView):
             return Response({"error": "Image not found"}, status=status.HTTP_404_NOT_FOUND)
 
 
+class AutoAnnotationAPIView(APIView):
+    def post(self, request):
+        try:
+            data = request.data
+            image_id = data.get('image_id')
 
+            if not image_id:
+                return Response({'status': 'error', 'message': 'Image ID is required'}, status=status.HTTP_400_BAD_REQUEST)
 
+            # check if the image exist 
+            try:
+                image = UploadedImage.objects.get(id=image_id)
+            except UploadedImage.DoesNotExist:
+                return Response({'status': 'error', 'message': f"Image with id {image_id} does not exist."}, status=status.HTTP_404_NOT_FOUND)
 
-
-
-
+            # Load and process the image, then save it
+            annotations = auto2(image.image.path)
+            
+            if not annotations:
+                return Response({'status': 'error', 'message': 'No annotations found'}, status=status.HTTP_404_NOT_FOUND)
+            
+            return Response({'status': 'success', 'annotations': annotations}, status=status.HTTP_200_OK)
+        except Exception as e:
+            return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 #home page view
