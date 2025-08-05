@@ -172,4 +172,53 @@ document.addEventListener('DOMContentLoaded', () => {
     
 });
 
+async function autoAnnotate(imageFile) {
+    const formData = new FormData();
+    formData.append('image', imageFile);
+
+    const response = await fetch('/auto-annotate/', {
+  method: 'POST',
+  body: formData,
+});
+
+    if (!response.ok) {
+        const err = await response.text();
+        throw new Error("Auto annotation failed: " + err);
+    }
+
+    const data = await response.json();
+    return data.annotations;  // Must return [{label, x, y, width, height}]
+}
+
+document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
+    const fileInput = document.getElementById('image-upload');
+    
+    if (!fileInput.files || fileInput.files.length === 0) {
+        alert("Please select an image first.");
+        fileInput.click();  // trigger file chooser
+        return;
+    }
+
+    const file = fileInput.files[0];
+
+    try {
+        const annotations = await autoAnnotate(file);
+
+        // Add to current shapes
+        shapes = annotations.map(box => ({
+            x: box.x,
+            y: box.y,
+            w: box.width,
+            h: box.height,
+            label: box.label,
+            color: box.color
+        }));
+
+        drawAll();
+        updateShapeList();
+    } catch (error) {
+        console.error("Auto annotation error:", error);
+        alert("Failed to auto annotate.");
+    }
+});
 
