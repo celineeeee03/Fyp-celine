@@ -7,6 +7,10 @@ from .serializers import*
 from django.shortcuts import get_object_or_404
 from django.shortcuts import render
 from rest_framework.permissions import AllowAny
+from rest_framework.parsers import MultiPartParser
+from ultralytics import YOLO
+import os
+import tempfile
 
 
 class UploadImageView(APIView):
@@ -80,6 +84,51 @@ class GetAnnotationsAPIView(APIView):
             return Response({"error": "Image not found"}, status=status.HTTP_404_NOT_FOUND)
 
 
+class AutoAnnotateAPIView(APIView):
+    parser_classes = [MultiPartParser]
+
+    def post(self, request, *args, **kwargs):
+        image_file = request.FILES.get('image')
+
+        if not image_file:
+            return Response({"error": "No image provided."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp:
+            tmp.write(image_file.read())
+            tmp_path = tmp.name 
+
+        model = YOLO("yolov8m.pt")
+        results = model(tmp_path)
+        os.remove(tmp_path)
+
+        # Define fixed colors for each class
+        color_map = {
+            'car': '#FF0000',        # red
+            'truck': '#00FF00',      # green
+            'bus': '#0000FF',        # blue
+            'motorbike': '#FFA500',  # orange
+        }
+
+        annotations = []
+        for result in results:
+            for box in result.boxes:
+                cls_id = int(box.cls)
+                label = result.names[cls_id].lower()
+                if label in color_map:
+                    x1, y1, x2, y2 = box.xyxy[0].tolist()
+                    annotations.append({
+                        "label": label,
+                        "x": x1,
+                        "y": y1,
+                        "width": x2 - x1,
+                        "height": y2 - y1,
+                        "color": color_map[label]  
+                    })
+
+        return Response({
+            "status": "success",
+            "annotations": annotations
+        })
 
 
 
