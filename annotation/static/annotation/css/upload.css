@@ -1,22 +1,22 @@
 body {
-    background-color: var(--bs-body-bg); 
+  background-color: var(--bs-body-bg);
 }
 
 /* Return Home Button */
 .buttons {
-    position: relative;
-    display: flex;
-    padding: 2rem;
+  position: relative;
+  display: flex;
+  padding: 2rem;
 }
 
 /* UploadArea */
 .uploader {
-    align-items: center;
-    display: flex;
-    height: auto;
-    width: 100%;
-    flex-direction: column;
-    justify-content: center;
+  align-items: center;
+  display: flex;
+  height: auto;
+  width: 100%;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .upload-form {
@@ -50,47 +50,44 @@ body {
 }
 
 .uploaded-area {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    margin-top: .75rem;
-    background-color: var(--bs-secondary);
-    border-radius: 10px;
-    width: 100%;
-    max-width: 400px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  margin-top: .75rem;
+  background-color: var(--bs-secondary);
+  border-radius: 10px;
+  width: 100%;
+  max-width: 400px;
 }
 
 .preview {
-    display: none;
-    margin: 1rem .5rem 1rem .5rem;
-    padding-right: .75rem;
-    width: 100%;
-    max-width: 120px;
-    max-height: 120px;
-    object-fit: contain;
+  display: none;
+  margin: 1rem .5rem 1rem .5rem;
+  padding-right: .75rem;
+  width: 100%;
+  max-width: 120px;
+  max-height: 120px;
+  object-fit: contain;
 }
 
 .bar {
-    height:100%;
-    width:0%
+  height: 100%;
+  width: 0%
 }
 
-.progress{
-    height:8px;
-    background:#eee;
-    border-radius:999px;
-    margin-top:12px;
-    overflow:hidden;
-    display:none
+.progress {
+  height: 8px;
+  background: #eee;
+  border-radius: 999px;
+  margin-top: 12px;
+  overflow: hidden;
+  display: none
 }
 
-.actions{
-    margin-top:12px;
-    display:flex;
-    gap:10px;
-    justify-content: space-between;
+.actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
 }
-
-
-
