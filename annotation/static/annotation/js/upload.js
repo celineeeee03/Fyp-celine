@@ -51,7 +51,10 @@ function pickFile(file) {
     return;
   }
   setFileOnInput(fileInput, file);
-  fileName.textContent = file.name + ` (${(file.size/1024/1024).toFixed(2)} MB)`;
+  const fileId = file.name.length >= 12 
+        ? `${file.name.substring(0, 12)}...${file.name.substring(file.name.lastIndexOf('.'))}`
+        : file.name;
+  fileName.textContent = `${fileId}` + ` (${formatFileSize(file.size)})`;
   fileName.style.display = "block";
 
   // preview
@@ -65,6 +68,13 @@ function pickFile(file) {
   uploadBtn.hidden = false;
   clearBtn.hidden = false;
 }
+
+function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + " bytes";
+    else if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+    else return (bytes / 1048576).toFixed(1) + " MB";
+}
+
 dropzone.addEventListener("click", () => fileInput.click());
 dropzone.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") fileInput.click();
