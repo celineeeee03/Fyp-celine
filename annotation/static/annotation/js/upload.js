@@ -37,6 +37,7 @@ const form = document.getElementById("uploadForm");
 const dropzone = document.getElementById("drop-area");
 const fileInput = document.getElementById("fileInput");
 const fileName = document.getElementById("fileName");
+const fileSize = document.getElementById("fileSize");
 const preview = document.getElementById("preview");
 const progress = document.getElementById("progress");
 const bar = document.getElementById("bar");
@@ -44,6 +45,12 @@ const uploadBtn = document.getElementById("uploadBtn");
 const clearBtn = document.getElementById("clearBtn");
 
 // ---- drag/drop + browse -----------------------------------------
+function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + " bytes";
+    else if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+    else return (bytes / 1048576).toFixed(1) + " MB";
+}
+
 function pickFile(file) {
   if (!file) return;
   if (!file.type.startsWith("image/")) {
@@ -54,8 +61,10 @@ function pickFile(file) {
   const fileId = file.name.length >= 12 
         ? `${file.name.substring(0, 12)}...${file.name.substring(file.name.lastIndexOf('.'))}`
         : file.name;
-  fileName.textContent = `${fileId}` + ` (${formatFileSize(file.size)})`;
-  fileName.style.display = "block";
+  fileName.textContent = `${fileId}`;
+  fileName.style.display = "inline";
+  fileSize.textContent = ` ${formatFileSize(file.size)}`;
+  fileSize.style.display = "inline";
 
   // preview
   const reader = new FileReader();
@@ -67,12 +76,6 @@ function pickFile(file) {
 
   uploadBtn.hidden = false;
   clearBtn.hidden = false;
-}
-
-function formatFileSize(bytes) {
-    if (bytes < 1024) return bytes + " bytes";
-    else if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
-    else return (bytes / 1048576).toFixed(1) + " MB";
 }
 
 dropzone.addEventListener("click", () => fileInput.click());
@@ -99,6 +102,7 @@ dropzone.addEventListener("drop", e => pickFile(e.dataTransfer.files[0]));
 clearBtn.addEventListener("click", () => {
   fileInput.value = "";
   fileName.style.display = "none";
+  fileSize.style.display = "none";
   preview.style.display = "none";
   progress.style.display = "none";
   bar.style.width = "0%";
