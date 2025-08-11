@@ -1,23 +1,23 @@
 console.log("Upload page ready.");
 
 // ---- form submission handler ---------------------------------------------
-document.getElementById('uploadForm').addEventListener('submit', async function(e) {
-  e.preventDefault();
-  const formData = new FormData(this);
+// document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+//   e.preventDefault();
+//   const formData = new FormData(this);
 
-  const response = await fetch('/upload-image/', {
-    method: 'POST',
-    body: formData
-  });
+//   const response = await fetch('/upload-image/', {
+//     method: 'POST',
+//     body: formData
+//   });
 
-  const data = await response.json();
-  if (data.status === 'success') {
-    const imageId = data.image_id;
-    window.location.href = `/annotate/${imageId}/`; // Step 3
-  } else {
-    alert('Upload failed: ' + data.message);
-  }
-});
+//   const data = await response.json();
+//   if (data.status === 'success') {
+//     const imageId = data.image_id;
+//     window.location.href = `/annotate/${imageId}/`; // Step 3
+//   } else {
+//     alert('Upload failed: ' + data.message);
+//   }
+// });
 
 // ---- setup CSRF token ----------------------------------------------------
 function getCSRFToken() {
