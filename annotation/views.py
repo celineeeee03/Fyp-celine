@@ -11,6 +11,7 @@ from rest_framework.parsers import MultiPartParser
 from ultralytics import YOLO
 import os
 import tempfile
+from django.http import HttpResponse, JsonResponse
 
 
 class UploadImageView(APIView):
@@ -33,32 +34,37 @@ class SaveAnnotationAPIView(APIView):
             if not image_id or not isinstance(annotations, list):
                 return Response({'status': 'error', 'message': 'Invalid data format'}, status=status.HTTP_400_BAD_REQUEST)
 
+            # Get the image object
+            image = get_object_or_404(UploadedImage, id=image_id)
 
-            # check if the image exist 
-            try:
-                image = UploadedImage.objects.get(id=image_id)
-            except UploadedImage.DoesNotExist:
-                return Response({'status': 'error', 'message': f"Image with id {image_id} does not exist."}, status=status.HTTP_404_NOT_FOUND)
-
+            # Process each annotation
             for anno in annotations:
-                required_fields = ['x', 'y', 'width', 'height', 'label']
+                required_fields = ['x', 'y', 'width', 'height', 'label', 'source']
                 for field in required_fields:
                     if field not in anno:
-                        return Response({'status': 'error', 'message': f"Missing key: {field}"}, status=status.HTTP_400_BAD_REQUEST)
+                        return Response(
+                            {'status': 'error', 'message': f"Missing key: {field}"},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
 
+                # Create annotation entry
                 Annotation.objects.create(
-                    image=image,  
+                    image=image,
                     x=anno['x'],
                     y=anno['y'],
                     width=anno['width'],
                     height=anno['height'],
-                    label=anno['label']
+                    label=anno['label'],
+                    source=anno['source']  # manual or auto
                 )
 
             return Response({'status': 'success', 'message': 'Annotations saved'})
-        except Exception as e:
-            return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)   
 
+        except Exception as e:
+            return Response(
+                {'status': 'error', 'message': str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 class GetAnnotationsAPIView(APIView):
     def get(self, request, image_id):
@@ -89,24 +95,39 @@ class AutoAnnotateAPIView(APIView):
 
     def post(self, request, *args, **kwargs):
         image_file = request.FILES.get('image')
+        image_id = request.data.get('image_id')  # Optional, for already uploaded images
 
-        if not image_file:
-            return Response({"error": "No image provided."}, status=status.HTTP_400_BAD_REQUEST)
+        # Validate that at least one source of image is provided
+        if not image_file and not image_id:
+            return Response({"error": "No image or image_id provided."}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Handle new uploads
+        if image_file:
+            # Create a new UploadedImage record
+            uploaded_image = UploadedImage.objects.create(image=image_file)
+        # handles existing image is referenced by ID
+        else:
+            # Retrieve the UploadedImage instance from DB by ID
+            uploaded_image = get_object_or_404(UploadedImage, id=image_id)
+
+        # Run YOLO detection
         with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp:
-            tmp.write(image_file.read())
-            tmp_path = tmp.name 
+            tmp.write(uploaded_image.image.read())
+            tmp_path = tmp.name
 
         model = YOLO("yolov8m.pt")
-        results = model(tmp_path)
+        results = model.predict(
+            source=tmp_path,
+            conf=0.5,   # higher confidence → fewer low-quality boxes
+            iou=0.4     # lower IoU → stricter duplicate removal
+        )
         os.remove(tmp_path)
 
-        # Define fixed colors for each class
         color_map = {
-            'car': '#FF0000',        # red
-            'truck': '#00FF00',      # green
-            'bus': '#0000FF',        # blue
-            'motorbike': '#FFA500',  # orange
+            'car': '#FF0000',
+            'truck': '#00FF00',
+            'bus': '#0000FF',
+            'motorbike': '#FFA500',
         }
 
         annotations = []
@@ -116,19 +137,91 @@ class AutoAnnotateAPIView(APIView):
                 label = result.names[cls_id].lower()
                 if label in color_map:
                     x1, y1, x2, y2 = box.xyxy[0].tolist()
+                    annotation = Annotation.objects.create(
+                        image=uploaded_image,
+                        x=x1,
+                        y=y1,
+                        width=x2 - x1,
+                        height=y2 - y1,
+                        label=label,
+                        source="auto"  # Track this as auto-generated
+                    )
                     annotations.append({
                         "label": label,
                         "x": x1,
                         "y": y1,
                         "width": x2 - x1,
                         "height": y2 - y1,
-                        "color": color_map[label]  
+                        "color": color_map[label]
                     })
 
         return Response({
             "status": "success",
+            "image_id": uploaded_image.id,
             "annotations": annotations
         })
+
+
+
+class ExportYOLOAPIView(APIView):
+    def get(self, request, image_id):
+        try:
+            image = UploadedImage.objects.get(id=image_id)
+            annotations = image.annotations.all()
+            img_width = image.image.width
+            img_height = image.image.height
+
+            lines = []
+            for ann in annotations:
+                cls_id = 0  # You can map this dynamically
+                x_center = (ann.x + ann.width / 2) / img_width
+                y_center = (ann.y + ann.height / 2) / img_height
+                w_norm = ann.width / img_width
+                h_norm = ann.height / img_height
+                lines.append(f"{cls_id} {x_center} {y_center} {w_norm} {h_norm}")
+
+            response = HttpResponse("\n".join(lines), content_type="text/plain")
+            response['Content-Disposition'] = f'attachment; filename={image.id}.txt'
+            return response
+
+        except UploadedImage.DoesNotExist:
+            return Response({"error": "Image not found"}, status=404)
+
+
+class ExportCOCOAPIView(APIView):
+    def get(self, request, image_id):
+        try:
+            image = UploadedImage.objects.get(id=image_id)
+            annotations = image.annotations.all()
+
+            coco_data = {
+                "images": [
+                    {
+                        "id": image.id,
+                        "file_name": image.image.name,
+                        "width": image.image.width,
+                        "height": image.image.height
+                    }
+                ],
+                "annotations": [],
+                "categories": [{"id": 1, "name": "vehicle"}]
+            }
+
+            for idx, ann in enumerate(annotations, start=1):
+                coco_data["annotations"].append({
+                    "id": idx,
+                    "image_id": image.id,
+                    "category_id": 1,
+                    "bbox": [ann.x, ann.y, ann.width, ann.height],
+                    "area": ann.width * ann.height,
+                    "iscrowd": 0
+                })
+
+            return Response(coco_data)
+
+        except UploadedImage.DoesNotExist:
+            return Response({"error": "Image not found"}, status=404)
+
 
 
 
