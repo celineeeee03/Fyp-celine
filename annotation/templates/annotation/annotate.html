@@ -20,7 +20,7 @@
 
     <!-- ======= Theme Style =======-->
     <link href=" {% static 'annotation/assets/css/styles.css' %}" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'annotation/css/upload.css' %}">
+    <link rel="stylesheet" href="{% static 'annotation/css/annotation.css' %}">
     <!-- End Theme Style-->
   </head>
 
@@ -34,9 +34,10 @@
             <a class="navbar-brand text-white" href="{% url 'home' %}">AutoTate</a>
             <button id="undo-btn" class="tb-item text-white bg-dark"><i class="bi bi-arrow-counterclockwise text-white bg-dark"></i><small>Undo</small></button>
             <button id="redo-btn" class="tb-item text-white bg-dark"><i class="bi bi-arrow-clockwise text-white bg-dark"></i><small>Redo</small></button>
-            <button class="tb-item text-white bg-dark" onclick="location.reload()"><i class="bi bi-arrow-repeat text-white bg-dark"></i><small>Reset</small></button>
+            <button id="reset-btn" class="tb-item text-white bg-dark"><i class="bi bi-arrow-repeat text-white bg-dark"></i><small>Reset</small></button>
             <button class="tb-item text-white bg-dark"><i class="bi bi-box-arrow-up text-white bg-dark"></i><small>Export</small></button>
-            <button class="tb-item text-white bg-dark" id="annotate-btn">
+            <input type="file" id="image-upload" hidden>
+            <button id="auto-annotate-btn" class="tb-item text-white bg-dark" id="annotate-btn">
               <span class="status-dot"></span>
               <small>Annotate</small>
             </button>
@@ -62,23 +63,53 @@
             <button class="tb-item text-white bg-dark"><i class="bi bi-info-circle text-white bg-dark"></i><small>Report</small></button>
           </div>
         </div>
-      </nav>
+      </nav> <!-- ======= End of Top Nav Bar =======-->
 
-      <!-- ======= Canvas =======-->
-      <link rel="stylesheet" href="{% static 'annotation/css/annotation.css' %}">
-      <div id="image-container" >
-        <img id="image-to-annotate" />
-        <canvas id="canvas"></canvas>
-      </div>
-      
+      <main>
+        <!-- ======= Canvas =======-->
+        <div class="container-fluid position-relative p-3 workspace">
+          <div class="row justify-content-md-center">
+            <!-- ======= Floating side nav bar on the left =======-->
+            <nav class="col-auto d-md-block sidebar">
+              <div class="sidebar-sticky bg-dark">
+                <ul class="side-menu flex-column list-unstyled m-0 p-0">
+                  <li class="nav-item">
+                    <a class="nav-link text-white"><i class="bi bi-cursor"></i><span>Cursor</span></a>
+                  </li>
+                  <li class="nav-item">
+                    <a class="nav-link text-white"><i class="bi bi-arrows-move"></i></i><span>Move</span></a> 
+                  </li>
+                  <li class="nav-item">
+                    <a class="nav-link text-white"><i class="bi bi-bounding-box"></i><span>Bounding Box</span></a> 
+                  </li>
+                  <li class="nav-item">
+                    <a class="nav-link text-white"><i class="bi bi-zoom-in"></i><span>Zoom In</span></a> 
+                  </li>
+                  <li class="nav-item">
+                    <a class="nav-link text-white"><i class="bi bi-zoom-out"></i><span>Zoom Out</span></a> 
+                  </li>
+                </ul>
+              </div>
+            </nav>
 
-      <input type="file" id="image-upload" hidden>
-      <button id="auto-annotate-btn">Auto Annotate</button>
+            <!-- ======= Image Placeholder in Center=======-->
+            <div class="canvas-col">
+              <div id="image-container" class="col-md-auto" >
+                <img id="image-to-annotate" />
+                <canvas id="canvas"></canvas>
+              </div>
+            </div>
 
-      <h2>Annotation Coordinates</h2>
-      <ul id="shapes" style="max-height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px;"></ul>
-
-    </div>
+            <div class="info-col">
+              <!-- ======= Classes and Object bar on the rightn top =======-->
+              <!-- ======= Annotation Info Right Bottom =======-->
+              <h2>Annotation Coordinates</h2>
+              <ul id="shapes" style="max-height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px;"></ul>
+            </div>
+          </div>
+        </div>
+      </main> <!-- ======= End of Main =======-->
+    </div> <!-- ======= End of Site Wrap =======-->
 
     <!-- Safe rendering of image_id -->
     <script>

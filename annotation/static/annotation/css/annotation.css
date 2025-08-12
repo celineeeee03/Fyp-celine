@@ -10,7 +10,6 @@
     background: transparent;
     font-size: .65rem;
     line-height: 1;
-    color: #4a4f57;
     text-decoration: none;
     border-radius: .5rem;
 }
@@ -19,20 +18,9 @@
     font-size: 1.1rem;
 }
 
-.toolbar .tb-item:hover {
-    background: rgba(0, 0, 0, .06);
-}
-
 #vehicle-class-container {
     position: relative;
 }
-
-/* .toolbar .tb-title{
-  letter-spacing:.25em; 
-  font-weight:600; 
-  color:#2e3338; 
-  white-space:nowrap;
-} */
 
 .status-dot {
     width: .6rem;
@@ -42,25 +30,207 @@
     display: block;
 }
 
+.sidebar-sticky {
+    position: relative;
+    left: .25rem;
+    border-radius: 10px;
+    padding: 1rem 0;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.03);
+    top: calc(var(--toolbar-h, 56px) + 1rem);
+    height: auto;
+    width: auto;
+    z-index: 1;
+}
+
+.nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 3.5rem;
+    width: 5.5rem;
+    color: var(--bs-body-bg);
+    transition: 250ms ease all;
+}
+
+.nav-link span {
+    position: absolute;
+    left: 100%;
+    transform: translate(-3rem);
+    margin-left: 1rem;
+    opacity: 0;
+    pointer-events: none;
+    color: var(--bs-primary);
+    background: #fff;
+    padding: 0.75rem;
+    transition: 250ms ease all;
+    border-radius: 17.5px;
+}
+
+.nav-link:hover {
+    color: var(--bs-primary-hover) !important;
+}
+
+.sidebar-sticky:not(:hover) .nav-link:focus span,
+.nav-link:hover span {
+    opacity: 1;
+    transform: translate(0);
+}
+
+.nav-item:last-child:before {
+    content: '';
+    position: absolute;
+    opacity: 0;
+    z-index: -1;
+    top: 0;
+    left: 1rem;
+    width: 3.5rem;
+    height: 3.5rem;
+    background: var(--bs-secondary);
+    border-radius: 17.5px;
+    transition: 250ms cubic-bezier(1, 0.2, 0.1, 1.2) all;
+}
+
+/* Keyframes for gooey effect for 1 to 12 items */
+@keyframes gooeyEffect-1 {
+    0% {
+        transform: scale(1, 1);
+    }
+
+    50% {
+        transform: scale(0.5, 1.5);
+    }
+
+    100% {
+        transform: scale(1, 1);
+    }
+}
+
+@keyframes gooeyEffect-2 {
+    0% {
+        transform: scale(1, 1);
+    }
+
+    50% {
+        transform: scale(0.5, 1.5);
+    }
+
+    100% {
+        transform: scale(1, 1);
+    }
+}
+
+@keyframes gooeyEffect-3 {
+    0% {
+        transform: scale(1, 1);
+    }
+
+    50% {
+        transform: scale(0.5, 1.5);
+    }
+
+    100% {
+        transform: scale(1, 1);
+    }
+}
+
+@keyframes gooeyEffect-4 {
+    0% {
+        transform: scale(1, 1);
+    }
+
+    50% {
+        transform: scale(0.5, 1.5);
+    }
+
+    100% {
+        transform: scale(1, 1);
+    }
+}
+
+@keyframes gooeyEffect-5 {
+    0% {
+        transform: scale(1, 1);
+    }
+
+    50% {
+        transform: scale(0.5, 1.5);
+    }
+
+    100% {
+        transform: scale(1, 1);
+    }
+}
+
+.nav-item:first-child:nth-last-child(5):hover~.nav-item:last-child:before,
+.nav-item:first-child:nth-last-child(5)~.nav-item:hover~.nav-item:last-child:before,
+.nav-item:first-child:nth-last-child(5)~.nav-item:last-child:hover:before {
+    opacity: 1;
+}
+
+.nav-item:first-child:nth-last-child(5):hover~.nav-item:last-child:before {
+    top: 5%;
+    animation: gooeyEffect-1 250ms 1;
+}
+
+.nav-item:first-child:nth-last-child(5)~.nav-item:nth-child(2):hover~.nav-item:last-child:before {
+    top: 23%;
+    animation: gooeyEffect-2 250ms 1;
+}
+
+.nav-item:first-child:nth-last-child(5)~.nav-item:nth-child(3):hover~.nav-item:last-child:before {
+    top: 41%;
+    animation: gooeyEffect-3 250ms 1;
+}
+
+.nav-item:first-child:nth-last-child(5)~.nav-item:nth-child(4):hover~.nav-item:last-child:before {
+    top: 59%;
+    animation: gooeyEffect-4 250ms 1;
+}
+
+.nav-item:first-child:nth-last-child(5)~.nav-item:nth-child(5):hover~.nav-item:last-child:before {
+    top: 77%;
+    animation: gooeyEffect-5 250ms 1;
+}
+
+.nav-item:first-child:nth-last-child(5)~.nav-item:last-child:hover:before {
+    top: 77%;
+    animation: gooeyEffect-5 250ms 1;
+}
 
 #image-container {
     position: relative;
     display: inline-block;
+    max-width: 100%;
 }
 
 #image-to-annotate {
     display: block;
-    width: auto;
+    max-width: 100%;
     height: auto;
-    max-width: none;
 }
-
 
 #canvas {
     position: absolute;
-    top: 0;
-    left: 0;
+    inset: 0;
     pointer-events: auto;
+}
+
+.workspace {
+    display: flex;
+    gap: 1rem;
+    padding: 1rem 1rem 2rem 7rem;
+}
+
+.canvas-col {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.info-col {
+    flex: 0 0 320px;
 }
 
 #controls {

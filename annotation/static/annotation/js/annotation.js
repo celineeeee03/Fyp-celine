@@ -152,14 +152,24 @@ function redo() {
     }
 }
 
+function clear(){
+    if (shapes.length > 0 || undoStack.length > 0) {
+        shapes.length = 0; 
+        drawAll(); 
+        updateShapeList(); 
+    }
+}
+
 // Event listeners for buttons
 document.addEventListener('DOMContentLoaded', () => {
     loadImageAndAnnotations(); 
     const undoBtn = document.getElementById('undo-btn');
     const redoBtn = document.getElementById('redo-btn');
+    const resetBtn = document.getElementById('reset-btn');
 
     if (undoBtn) undoBtn.addEventListener('click', undo);
     if (redoBtn) redoBtn.addEventListener('click', redo);
+    if (resetBtn) resetBtn.addEventListener('click', clear);
 
     // Color pickers per class (optional)
     document.querySelectorAll('.color-picker').forEach(picker => {
