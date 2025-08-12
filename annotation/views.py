@@ -106,7 +106,7 @@ class AutoAnnotateAPIView(APIView):
             'car': '#FF0000',        # red
             'truck': '#00FF00',      # green
             'bus': '#0000FF',        # blue
-            'motorbike': '#FFA500',  # orange
+            'motorcycle': '#FFA500',  # orange
         }
 
         annotations = []
