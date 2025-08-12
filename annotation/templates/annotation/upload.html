@@ -1,24 +1,76 @@
-<form id="uploadForm" enctype="multipart/form-data">
-  <input type="file" name="image" accept="image/*" required />
-  <button type="submit">Upload</button>
-</form>
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+      <title>Upload &mdash; AutoTate</title>
+        <!-- ======= Google Font =======-->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Abel&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+    <!-- End Google Font-->
+    
+    <!-- ======= Styles =======-->
+    <link href="{% static 'annotation/assets/vendors/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+    <link href="{% static 'annotation/assets/vendors/bootstrap-icons/font/bootstrap-icons.min.css' %}" rel="stylesheet">
+    <link href="{% static 'annotation/assets/vendors/glightbox/glightbox.min.css' %}" rel="stylesheet">
+    <link href="{% static 'annotation/assets/vendors/swiper/swiper-bundle.min.css' %}" rel="stylesheet">
+    <link href="{% static 'annotation/assets/vendors/aos/aos.css' %}" rel="stylesheet">
+    <!-- End Styles-->
 
-<script>
-document.getElementById('uploadForm').addEventListener('submit', async function(e) {
-  e.preventDefault();
-  const formData = new FormData(this);
+    <!-- ======= Theme Style =======-->
+    <link href=" {% static 'annotation/assets/css/styles.css' %}" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'annotation/css/upload.css' %}">
+    <!-- End Theme Style-->
 
-  const response = await fetch('/upload-image/', {
-    method: 'POST',
-    body: formData
-  });
+</head>
 
-  const data = await response.json();
-  if (data.status === 'success') {
-    const imageId = data.image_id;
-    window.location.href = `/annotate/${imageId}/`; // Step 3
-  } else {
-    alert('Upload failed: ' + data.message);
-  }
-});
-</script>
+<body>
+    <!-- ======= Site Wrap =======-->
+    <div class="site-wrap">
+      <section class="upload-section justify-content-center">
+        <!--==================== RETURN BUTTONS ====================-->
+        <div class="buttons">
+          <a href="{% url 'home' %}" class="btn btn-dark fs-5 px-4 py-2">
+              <span>Back</span>
+          </a>
+        </div>
+        <!--==================== UPLOAD BOX ====================-->
+        <div class="uploader text-center justify-content-center align-items-center p-3">
+          <div class="row justify-content-md-center">
+            <div class="upload-wrapper bg-white col-md-auto p-4 rounded-3 shadow-lg">
+              <h1 class="text-uppercase fw-semibold mb-4">Upload Image</h1>
+              
+              <form id="uploadForm" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="file" id="fileInput" name="image" accept="image/apng, image/png, image/jpeg" hidden/>
+                <div class="drop-area" id="drop-area" tabindex="0" aria-label="File upload area">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"  width="64" height="64" fill="currentColor">
+                    <path d="M4 19H20V12H22V20C22 20.5523 21.5523 21 21 21H3C2.44772 21 2 20.5523 2 20V12H4V19ZM14 9V15H10V9H5L12 2L19 9H14Z" opacity="1" data-original="#000000"></path>
+                  </svg>
+                  <p class="drop-text mt-4 bg-transparent">Drag & drop image here or click to browse</p>
+                </div>
+                <!--==================== PROGRESSION BAR ====================-->
+                <div class="uploaded-area" aria-live="polite">
+                  <img id="preview" class="preview" alt="preview" />
+                  <div class="file-info row align-items-center justify-content-center">
+                    <p id="fileName" class="muted col-md-auto" style="display:none"></p>
+                    <p id="fileSize" class="muted col fw-light small" style="display:none"></p>
+                  </div>
+                </div>
+                <div class="progress" id="progress">
+                  <div class="bar" id="bar"></div>
+                </div>
+                <!--==================== BUTTONS WITHIN UPLOAD BOX ====================-->
+                <div class="actions">
+                  <button id="clearBtn" type="reset" class="btn btn-secondary mt-3" hidden>Clear</button>
+                  <button id="uploadBtn" type="submit" class="btn btn-success bg-success mt-3" hidden>Upload</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script src="{% static 'annotation/js/upload.js' %}" defer></script>
+</body>
+</html>

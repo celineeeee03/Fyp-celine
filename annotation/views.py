@@ -124,10 +124,10 @@ class AutoAnnotateAPIView(APIView):
         os.remove(tmp_path)
 
         color_map = {
-            'car': '#FF0000',
-            'truck': '#00FF00',
-            'bus': '#0000FF',
-            'motorbike': '#FFA500',
+            'car': '#FF0000',        # red
+            'truck': '#00FF00',      # green
+            'bus': '#0000FF',        # blue
+            'motorcycle': '#FFA500',  # orange
         }
 
         annotations = []
