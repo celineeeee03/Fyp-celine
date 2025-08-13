@@ -96,7 +96,6 @@
     transition: 250ms cubic-bezier(1, 0.2, 0.1, 1.2) all;
 }
 
-/* Keyframes for gooey effect for 1 to 12 items */
 @keyframes gooeyEffect-1 {
     0% {
         transform: scale(1, 1);
