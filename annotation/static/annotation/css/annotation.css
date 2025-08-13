@@ -5,17 +5,17 @@
     align-items: center;
     justify-content: center;
     gap: 2px;
-    padding: .25rem .4rem;
+    padding: .5rem .4rem;
     border: 0;
     background: transparent;
-    font-size: .65rem;
+    font-size: .75rem;
     line-height: 1;
     text-decoration: none;
     border-radius: .5rem;
 }
 
 .toolbar .tb-item i {
-    font-size: 1.1rem;
+    font-size: 1.35rem;
 }
 
 #vehicle-class-container {
@@ -23,8 +23,8 @@
 }
 
 .status-dot {
-    width: .6rem;
-    height: .6rem;
+    width: .75rem;
+    height: .75rem;
     border-radius: 50%;
     background: #c1121f;
     display: block;
