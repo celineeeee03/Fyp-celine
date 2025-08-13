@@ -24,6 +24,10 @@
     <!-- End Theme Style-->
   </head>
 
+  <!-- Bootstrap JS (with Popper for dropdowns) -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+
   <body>
     <!-- ======= Site Wrap =======-->
     <div class="site-wrap">
@@ -63,7 +67,15 @@
 
           <div class="d-flex align-items-center gap-2 ms-auto">
             {% comment %} <button class="tb-item text-white bg-dark"><i class="bi bi-arrows-fullscreen text-white bg-dark"></i><small>Fullscreen</small></button> {% endcomment %}
-            <button class="tb-item text-white bg-dark"><i class="bi bi-box-arrow-up text-white bg-dark"></i><small>Export</small></button>
+            <div class="dropdown">
+                <button class="tb-item text-white bg-dark dropdown-toggle" type="button" id="exportDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                  <i class="bi bi-box-arrow-up text-white"></i> <small>Export</small>
+                </button>
+                <ul class="dropdown-menu" aria-labelledby="exportDropdown">
+                  <li><a class="dropdown-item" href="#" id="export-yolo">Export as YOLO</a></li>
+                  <li><a class="dropdown-item" href="#" id="export-coco">Export as COCO</a></li>
+                </ul>
+              </div>
             <button class="tb-item text-white bg-dark"><i class="bi bi-info-circle text-white bg-dark"></i><small>Report</small></button>
           </div>
         </div>

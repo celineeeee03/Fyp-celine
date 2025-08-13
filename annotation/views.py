@@ -12,6 +12,9 @@ from ultralytics import YOLO
 import os
 import tempfile
 from django.http import HttpResponse, JsonResponse
+import json
+import zipfile
+import io
 
 
 class UploadImageView(APIView):
@@ -217,7 +220,12 @@ class ExportCOCOAPIView(APIView):
                     "iscrowd": 0
                 })
 
-            return Response(coco_data)
+            response = HttpResponse(
+                json.dumps(coco_data, indent=4),
+                content_type="application/json"
+            )
+            response['Content-Disposition'] = f'attachment; filename={image.id}.json'
+            return response
 
         except UploadedImage.DoesNotExist:
             return Response({"error": "Image not found"}, status=404)
