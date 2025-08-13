@@ -30,6 +30,10 @@
     display: block;
 }
 
+#report-form {
+    min-width: 500px !important;
+}
+
 .sidebar-sticky {
     position: relative;
     left: .25rem;
