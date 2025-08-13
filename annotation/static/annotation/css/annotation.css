@@ -34,6 +34,7 @@
     min-width: 500px !important;
 }
 
+/* Floating Sidebar (left)*/
 .sidebar-sticky {
     position: relative;
     left: .25rem;
@@ -202,6 +203,7 @@
     animation: gooeyEffect-5 250ms 1;
 }
 
+/* Image Placement (Center)*/
 #image-container {
     position: relative;
     display: inline-block;
@@ -241,6 +243,7 @@
     margin-top: 15px;
 }
 
+/* Annotation Info (Right) */
 #annotationList {
     margin-top: 15px;
     background: #f9f9f9;
