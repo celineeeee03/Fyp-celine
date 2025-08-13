@@ -7,15 +7,18 @@ from django.conf.urls.static import static
 
 
 urlpatterns = [
+    # Frontend pages
     path('', views.home, name='home'),
     path('upload/', views.upload_page, name='upload_page'),
-    path('upload-image/', UploadImageView.as_view(), name='upload-image'), # upload image
-    path('save-annotations/', SaveAnnotationAPIView.as_view(), name='save-annotations'),
-    path('get-annotations/<int:image_id>/', GetAnnotationsAPIView.as_view(), name='get_annotations'),
-    path('auto-annotate/', AutoAnnotateAPIView.as_view(), name='auto-annotate'),
-
     path('annotate/<int:image_id>/', views.annotate_image, name='annotate_image'),
 
+    # API endpoints
+    path('upload-image/', UploadImageView.as_view(), name='upload-image'),
+    path('save-annotations/', SaveAnnotationAPIView.as_view(), name='save-annotations'),  # unified save
+    path('get-annotations/<int:image_id>/', GetAnnotationsAPIView.as_view(), name='get_annotations'),
+    path('auto-annotate/', AutoAnnotateAPIView.as_view(), name='auto-annotate'),  # will now call save-annotations inside
+    path('export/yolo/<int:image_id>/', ExportYOLOAPIView.as_view(), name='export-yolo'),
+    path('export/coco/<int:image_id>/', ExportCOCOAPIView.as_view(), name='export-coco'),
 ]
 
 

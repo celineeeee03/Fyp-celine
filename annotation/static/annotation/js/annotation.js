@@ -85,7 +85,8 @@ canvas.addEventListener('mousedown', (e) => {
         w: 0,
         h: 0,
         label: selectedClass,
-        color: classColors[selectedClass]
+        color: classColors[selectedClass],
+        source: "manual" // mark as manual annotation
     });
 });
 
@@ -215,14 +216,16 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
         const annotations = await autoAnnotate(file);
 
         // Add to current shapes
-        shapes = annotations.map(box => ({
-            x: box.x,
-            y: box.y,
-            w: box.width,
-            h: box.height,
-            label: box.label,
-            color: box.color
-        }));
+        shapes = shapes.concat(annotations.map(box => ({
+        x: box.x,
+        y: box.y,
+        w: box.width,
+        h: box.height,
+        label: box.label,
+        color: box.color,
+        source: "auto" // from auto annotation
+    })));
+
 
         drawAll();
         updateShapeList();
@@ -230,5 +233,80 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
         console.error("Auto annotation error:", error);
         alert("Failed to auto annotate.");
     }
+});
+
+
+function getAllAnnotationsFromCanvas() {
+    return shapes.map(shape => ({
+        x: shape.x,
+        y: shape.y,
+        width: shape.w,
+        height: shape.h,
+        label: shape.label,
+        source: shape.source || "manual"
+    }));
+}
+
+// Save annotations to backend
+async function saveAnnotations() {
+    const annotations = getAllAnnotationsFromCanvas();
+    const response = await fetch("/save-annotations/", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken") // only needed if CSRF enabled
+        },
+        body: JSON.stringify({
+            image_id: imageId,
+            annotations: annotations
+        })
+    });
+
+    if (!response.ok) {
+        throw new Error(`Failed to save annotations: ${await response.text()}`);
+    }
+}
+
+// Export annotations after saving
+async function exportAnnotations(format) {
+    try {
+        await saveAnnotations();
+        window.location.href = `/export/${format}/${imageId}/`;
+    } catch (err) {
+        alert("Export failed: " + err.message);
+        console.error(err);
+    }
+}
+
+// Helper to get CSRF token (needed if CSRF is active)
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== "") {
+        const cookies = document.cookie.split(";");
+        for (let cookie of cookies) {
+            cookie = cookie.trim();
+            if (cookie.startsWith(name + "=")) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+
+// trigger exportation
+document.addEventListener("DOMContentLoaded", function () {
+    const imageId = document.body.dataset.imageId;
+
+    document.getElementById("export-yolo").addEventListener("click", function (e) {
+        e.preventDefault();
+        exportAnnotations("yolo");
+    });
+
+    document.getElementById("export-coco").addEventListener("click", function (e) {
+        e.preventDefault();
+        exportAnnotations("coco");
+    });
 });
 
