@@ -77,6 +77,9 @@ class GetAnnotationsAPIView(APIView):
 
             data = {
                 "image_url": image.image.url,
+                # Add these two new lines
+                "original_width": image.image.width,
+                "original_height": image.image.height,
                 "annotations": [
                     {
                         "x": ann.x,
@@ -92,45 +95,44 @@ class GetAnnotationsAPIView(APIView):
         except UploadedImage.DoesNotExist:
             return Response({"error": "Image not found"}, status=status.HTTP_404_NOT_FOUND)
 
-
 class AutoAnnotateAPIView(APIView):
     parser_classes = [MultiPartParser]
 
-    def post(self, request, *args, **kwargs):
-        image_file = request.FILES.get('image')
-        image_id = request.data.get('image_id')  # Optional, for already uploaded images
-
-        # Validate that at least one source of image is provided
-        if not image_file and not image_id:
-            return Response({"error": "No image or image_id provided."}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Handle new uploads
-        if image_file:
-            # Create a new UploadedImage record
-            uploaded_image = UploadedImage.objects.create(image=image_file)
-        # handles existing image is referenced by ID
-        else:
-            # Retrieve the UploadedImage instance from DB by ID
+    def post(self, request, image_id=None, *args, **kwargs):
+        # The image_id from the URL takes precedence
+        if image_id:
             uploaded_image = get_object_or_404(UploadedImage, id=image_id)
+        
+        # Fallback for handling a direct file upload without an ID
+        else:
+            image_file = request.FILES.get('image')
+            if not image_file:
+                return Response({"error": "No image file provided."}, status=status.HTTP_400_BAD_REQUEST)
+            uploaded_image = UploadedImage.objects.create(image=image_file)
+
+        # --- The rest of the logic remains the same ---
 
         # Run YOLO detection
+        # Use the image content directly from the model instance to avoid re-reading
+        image_content = uploaded_image.image.read()
+        
         with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp:
-            tmp.write(uploaded_image.image.read())
+            tmp.write(image_content)
             tmp_path = tmp.name
 
         model = YOLO("yolov8m.pt")
         results = model.predict(
             source=tmp_path,
-            conf=0.5,   # higher confidence → fewer low-quality boxes
-            iou=0.4     # lower IoU → stricter duplicate removal
+            conf=0.5,
+            iou=0.4
         )
         os.remove(tmp_path)
 
         color_map = {
-            'car': '#FF0000',        # red
-            'truck': '#00FF00',      # green
-            'bus': '#0000FF',        # blue
-            'motorcycle': '#FFA500',  # orange
+            'car': '#FF0000',
+            'truck': '#00FF00',
+            'bus': '#0000FF',
+            'motorcycle': '#FFA500',
         }
 
         annotations = []
@@ -140,15 +142,19 @@ class AutoAnnotateAPIView(APIView):
                 label = result.names[cls_id].lower()
                 if label in color_map:
                     x1, y1, x2, y2 = box.xyxy[0].tolist()
-                    annotation = Annotation.objects.create(
+                    
+                    # Create the annotation record in the database
+                    Annotation.objects.create(
                         image=uploaded_image,
                         x=x1,
                         y=y1,
                         width=x2 - x1,
                         height=y2 - y1,
                         label=label,
-                        source="auto"  # Track this as auto-generated
+                        source="auto"
                     )
+                    
+                    # Prepare the annotation data to be sent back to the frontend
                     annotations.append({
                         "label": label,
                         "x": x1,

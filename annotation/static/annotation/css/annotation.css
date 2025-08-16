@@ -1,3 +1,13 @@
+html, body, .site-wrap, main {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+
 /* Top Nav Bar */
 .toolbar .tb-item {
     display: flex;
@@ -222,32 +232,143 @@
 }
 
 .workspace {
-    display: flex;
-    gap: 1rem;
-    padding: 1rem 1rem 2rem 7rem;
+    /* This allows the absolute-positioned sidebar to be placed correctly */
+    position: relative;
+    padding-left: 7rem; /* Make space for the sidebar */
 }
 
-.canvas-col {
-    flex: 1;
+/* Position the sidebar fixed on the left */
+.sidebar {
+    position: absolute;
+    left: 1rem;
+    top: 1rem;
+    z-index: 10;
+}
+
+/* This is the main Flexbox row that holds your two content columns */
+.workspace {
+    position: relative;
+    padding-left: 7rem;
+    flex-grow: 1; /* Allows the workspace to fill the main area */
+    display: flex; /* This is key for managing the .row's height */
+}
+
+.workspace > .row {
     display: flex;
     justify-content: center;
-    align-items: center;
+    gap: 1rem;
+    flex-grow: 1; /* Allows the row to fill the workspace */
+    align-items: stretch; /* This is the magic property! */
 }
 
+/* The central column holding the image and canvas */
+.canvas-col {
+    flex-grow: 1;
+    display: flex;
+    justify-content: center;
+}
+
+/* The right-side column for annotation info */
 .info-col {
-    flex: 0 0 320px;
+    flex-shrink: 0;
+    width: 320px;
+    border-left: 1px solid #e0e0e0;
+    padding-left: 1rem;
+    background-color: #fafafa; 
+    padding-top: 1rem;
+    visibility: hidden;
 }
 
-#controls {
-    margin-top: 15px;
+.shape-item {
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+    background-color: #fff;
 }
 
-/* Annotation Info (Right) */
-#annotationList {
-    margin-top: 15px;
-    background: #f9f9f9;
-    padding: 10px;
-    border: 1px solid #ccc;
-    max-height: 150px;
+/* Style for the clickable header */
+.shape-item summary {
+    padding: 0.5rem 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none; /* Removes the default focus ring */
+}
+
+/* Style for the coordinate text inside the dropdown */
+.shape-coords {
+    padding: 0.5rem 0.75rem 0.75rem;
+    border-top: 1px solid #e0e0e0;
+    color: #555;
+    font-family: monospace;
+}
+
+.shape-item.highlighted > summary {
+    background-color: #dbeafe; 
+}
+
+.loader-content h2 {
+    padding: 20px 30px;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 10px;
+    color: white; 
+}
+
+/* RESPONSIVE container for your image and canvas */
+#image-container {
+    position: relative;
+    width: 75vw; /* Width is 75% of the viewport width */
+    max-width: 1100px; /* But it won't grow larger than 1100px */
+    aspect-ratio: 16 / 9; /* Maintain a 16:9 aspect ratio */
+    border: 1px solid #ddd;
+    background-color: #f0f0f0; /* Darker background for better contrast */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px; /* Optional rounded corners */
+}
+
+/* Style the image to fit inside the container */
+#image-to-annotate {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+/* Position the canvas to perfectly overlay the container */
+#canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#shapes {
+    list-style-type: none; /* Removes bullet points */
+    padding: 0;
+    margin-top: 1rem;
+    max-height: 500px; /* Adjust as needed */
     overflow-y: auto;
+}
+
+#shapes li.highlighted {
+    background-color: #dbeafe; /* A light blue highlight color */
+    font-weight: bold;
+}
+
+#loader-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(40, 40, 40, 0.7); /* Semi-transparent dark gray */
+    display: none; /* Initially hidden */
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+    color: white;
+    font-size: 1.5rem;
+    backdrop-filter: blur(5px); /* Optional: blurs the background */
 }

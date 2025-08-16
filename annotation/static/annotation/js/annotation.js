@@ -7,11 +7,19 @@ let startY = 0;
 let drawing = false;
 let shapes = [];
 let undoStack = [];
+let canvasOffsetX = 0;
+let canvasOffsetY = 0;
+let imageScaleX = 1;
+let imageScaleY = 1;
+let highlightedIndex = -1;
+
+
 
 let classColors = {
-    Car: '#FF0000',
-    Bus: '#00FF00',
-    Motorcycle: '#0000FF'
+    'car': '#FF0000',        // red
+    'bus': '#0000FF',        // blue
+    'motorcycle': '#FFA500',  // orange
+    'truck': '#00FF00'       // green
 };
 
 const imageId = window.imageId;
@@ -35,25 +43,31 @@ async function loadImageAndAnnotations() {
         // Load the image
         image.src = data.image_url;
 
+        // Correctly set canvas size after the image is ready
         image.onload = () => {
-            canvas.width = image.clientWidth;
-            canvas.height = image.clientHeight;
-            canvas.style.width = image.clientWidth + "px";
-            canvas.style.height = image.clientHeight + "px";
+            const container = document.getElementById('image-container');
+            
+            // Set canvas dimensions to match the container
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
 
-            // Safely load annotations if they exist
-            if (Array.isArray(data.annotations)) {
+            canvasOffsetX = (container.clientWidth - image.clientWidth) / 2;
+            canvasOffsetY = (container.clientHeight - image.clientHeight) / 2;
+
+            if (data.original_width && data.original_height) {
+                imageScaleX = image.clientWidth / data.original_width;
+                imageScaleY = image.clientHeight / data.original_height;
+            }
+
+            if (Array.isArray(data.annotations) && data.annotations.length > 0) {
                 shapes = data.annotations.map(box => ({
-                    x: box.x,
-                    y: box.y,
-                    w: box.width,
-                    h: box.height,
-                    label: box.label,
-                    color: classColors[box.label] || '#000'
+                    x: box.x, y: box.y, w: box.width, h: box.height,
+                    label: box.label, color: classColors[box.label] || '#000'
                 }));
+          
+                document.querySelector('.info-col').style.visibility = 'visible';
             } else {
                 shapes = [];
-                console.log("No annotation data found, skipping load.");
             }
 
             drawAll();
@@ -70,39 +84,86 @@ async function loadImageAndAnnotations() {
 // Mouse Events for Manual Drawing
 canvas.addEventListener('mousedown', (e) => {
     drawing = true;
-
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
 
-    startX = (e.clientX - rect.left) * scaleX;
-    startY = (e.clientY - rect.top) * scaleY;
+    const canvasClickX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
+    const canvasClickY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
+
+    // Convert to original image coordinates by dividing by the scale
+    startX = canvasClickX / imageScaleX;
+    startY = canvasClickY / imageScaleY;
+
+    // Subtract the offset to get image-relative coordinates
+    startX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
+    startY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
 
     const selectedClass = document.getElementById('vehicle-class').value;
     shapes.push({
-        x: startX,
-        y: startY,
-        w: 0,
-        h: 0,
-        label: selectedClass,
-        color: classColors[selectedClass],
-        source: "manual" // mark as manual annotation
+        x: startX, y: startY, w: 0, h: 0,
+        label: selectedClass, color: classColors[selectedClass], source: "manual"
     });
 });
 
+// Update mousemove
 canvas.addEventListener('mousemove', (e) => {
-    if (!drawing) return;
+    // ...
+    const canvasMouseX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
+    const canvasMouseY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
 
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-
+    // Convert to original image coordinates
+    const imageMouseX = canvasMouseX / imageScaleX;
+    const imageMouseY = canvasMouseY / imageScaleY;
+    
     const current = shapes[shapes.length - 1];
-    current.w = (e.clientX - rect.left) * scaleX - current.x;
-    current.h = (e.clientY - rect.top) * scaleY - current.y;
+    current.w = imageMouseX - current.x;
+    current.h = imageMouseY - current.y;
 
     drawAll();
 });
+
+canvas.addEventListener('mousemove', (e) => {
+    // This listener is for highlighting, not drawing
+    if (drawing) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const canvasMouseX = e.clientX - rect.left;
+    const canvasMouseY = e.clientY - rect.top;
+
+    let foundIndex = -1;
+    // Loop backwards to check boxes on top first
+    for (let i = shapes.length - 1; i >= 0; i--) {
+        const shape = shapes[i];
+        const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+        const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+        const drawW = shape.w * imageScaleX;
+        const drawH = shape.h * imageScaleY;
+
+        // Check if the mouse is inside the current shape
+        if (canvasMouseX >= drawX && canvasMouseX <= drawX + drawW &&
+            canvasMouseY >= drawY && canvasMouseY <= drawY + drawH) {
+            foundIndex = i;
+            break; 
+        }
+    }
+
+    if (highlightedIndex !== foundIndex) {
+        highlightedIndex = foundIndex;
+        drawAll(); // Redraw canvas to update box highlight
+        
+        // Find all dropdown items and update their highlight class
+        document.querySelectorAll('#shapes .shape-item').forEach(item => {
+            // Check if this item's index matches the one we should highlight
+            if (parseInt(item.dataset.index) === highlightedIndex) {
+                item.classList.add('highlighted');
+            } else {
+                item.classList.remove('highlighted');
+            }
+        });
+    }
+});
+
 
 canvas.addEventListener('mouseup', () => {
     drawing = false;
@@ -112,15 +173,28 @@ canvas.addEventListener('mouseup', () => {
 // Draw all boxes
 function drawAll() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (const shape of shapes) {
-        ctx.strokeStyle = shape.color || '#000';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(shape.x, shape.y, shape.w, shape.h);
+    shapes.forEach((shape, index) => {
+        const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+        const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+        const drawW = shape.w * imageScaleX;
+        const drawH = shape.h * imageScaleY;
 
-        ctx.fillStyle = shape.color;
+        // Check if the current shape is the highlighted one
+        if (index === highlightedIndex) {
+            ctx.strokeStyle = '#FFFF00'; // Bright yellow for highlight
+            ctx.lineWidth = 4;
+        } else {
+            ctx.strokeStyle = shape.color || '#000';
+            ctx.lineWidth = 2;
+        }
+
+        ctx.strokeRect(drawX, drawY, drawW, drawH);
+
+        // Always use the original color for the text fill
+        ctx.fillStyle = shape.color; 
         ctx.font = "16px Arial";
-        ctx.fillText(shape.label, shape.x + 5, shape.y - 5);
-    }
+        ctx.fillText(shape.label, drawX + 5, drawY - 5);
+    });
 }
 
 // Update list below canvas (optional)
@@ -130,9 +204,32 @@ function updateShapeList() {
 
     list.innerHTML = '';
     shapes.forEach((shape, index) => {
-        const li = document.createElement('li');
-        li.textContent = `Box ${index + 1}: (${shape.x.toFixed(1)}, ${shape.y.toFixed(1)}, ${shape.w.toFixed(1)}, ${shape.h.toFixed(1)}) - ${shape.label}`;
-        list.appendChild(li);
+        const details = document.createElement('details');
+        details.className = 'shape-item';
+        details.dataset.index = index;
+
+        const summary = document.createElement('summary');
+        summary.className = 'shape-header';
+        summary.textContent = `Box ${index + 1}: ${shape.label}`;
+
+        // Add event listeners directly to the clickable header
+        summary.addEventListener('mouseenter', () => {
+            highlightedIndex = index;
+            drawAll(); // Redraw canvas to highlight the box
+        });
+        
+        summary.addEventListener('mouseleave', () => {
+            highlightedIndex = -1;
+            drawAll(); // Redraw canvas to remove highlight
+        });
+
+        const coords = document.createElement('div');
+        coords.className = 'shape-coords';
+        coords.textContent = `(${(shape.x).toFixed(1)}, ${(shape.y).toFixed(1)}, ${(shape.w).toFixed(1)}, ${(shape.h).toFixed(1)})`;
+
+        details.appendChild(summary);
+        details.appendChild(coords);
+        list.appendChild(details);
     });
 }
 
@@ -183,14 +280,14 @@ document.addEventListener('DOMContentLoaded', () => {
     
 });
 
-async function autoAnnotate(imageFile) {
-    const formData = new FormData();
-    formData.append('image', imageFile);
-
-    const response = await fetch('/auto-annotate/', {
-  method: 'POST',
-  body: formData,
-});
+async function autoAnnotate(imageId) {
+    // The new endpoint will take the image ID in the URL
+    const response = await fetch(`/auto-annotate/${imageId}/`, {
+        method: 'POST',
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken")
+        },
+    });
 
     if (!response.ok) {
         const err = await response.text();
@@ -198,40 +295,45 @@ async function autoAnnotate(imageFile) {
     }
 
     const data = await response.json();
-    return data.annotations;  // Must return [{label, x, y, width, height}]
+    return data.annotations;
 }
 
 document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
-    const fileInput = document.getElementById('image-upload');
-    
-    if (!fileInput.files || fileInput.files.length === 0) {
-        alert("Please select an image first.");
-        fileInput.click();  // trigger file chooser
+    if (!window.imageId) {
+        alert("No image ID found. Please upload an image first.");
         return;
     }
 
-    const file = fileInput.files[0];
+    const loader = document.getElementById('loader-overlay');
+    const infoCol = document.querySelector('.info-col');
 
     try {
-        const annotations = await autoAnnotate(file);
+        loader.style.display = 'flex'; // Show the loader
 
-        // Add to current shapes
+        const annotations = await autoAnnotate(window.imageId);
+
+        // Add new annotations to the existing ones
         shapes = shapes.concat(annotations.map(box => ({
-        x: box.x,
-        y: box.y,
-        w: box.width,
-        h: box.height,
-        label: box.label,
-        color: box.color,
-        source: "auto" // from auto annotation
-    })));
-
+            x: box.x,
+            y: box.y,
+            w: box.width,
+            h: box.height,
+            label: box.label,
+            color: box.color,
+            source: "auto"
+        })));
 
         drawAll();
         updateShapeList();
+        
+        // Show the results column
+        infoCol.style.visibility = 'visible';
+
     } catch (error) {
         console.error("Auto annotation error:", error);
         alert("Failed to auto annotate.");
+    } finally {
+        loader.style.display = 'none'; 
     }
 });
 
