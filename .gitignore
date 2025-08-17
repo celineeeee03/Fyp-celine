@@ -1,0 +1,12 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+db.sqlite3
+*.pt
+*.onnx
+*.log
+*.sqlite3
+/yolov8*.pt

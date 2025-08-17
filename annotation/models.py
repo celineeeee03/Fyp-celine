@@ -4,8 +4,8 @@ from django.db import models
 
 
 class UploadedImage(models.Model):
-    image = models.ImageField(upload_to='images/')
-    uploaded_at = models.DateTimeField(auto_now_add=True)
+    image = models.ImageField(upload_to='images/') #file path 
+    uploaded_at = models.DateTimeField(auto_now_add=True) #upload date
 
 class Annotation(models.Model):
     image = models.ForeignKey(UploadedImage, on_delete=models.CASCADE, related_name='annotations')
@@ -16,4 +16,4 @@ class Annotation(models.Model):
     width = models.FloatField()
     height = models.FloatField()
     label = models.CharField(max_length=100)
-
+    source = models.CharField(max_length=20, default="manual")  # 'manual' or 'auto'

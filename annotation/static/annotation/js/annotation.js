@@ -85,7 +85,8 @@ canvas.addEventListener('mousedown', (e) => {
         w: 0,
         h: 0,
         label: selectedClass,
-        color: classColors[selectedClass]
+        color: classColors[selectedClass],
+        source: "manual" // mark as manual annotation
     });
 });
 
@@ -152,14 +153,24 @@ function redo() {
     }
 }
 
+function clear(){
+    if (shapes.length > 0 || undoStack.length > 0) {
+        shapes.length = 0; 
+        drawAll(); 
+        updateShapeList(); 
+    }
+}
+
 // Event listeners for buttons
 document.addEventListener('DOMContentLoaded', () => {
     loadImageAndAnnotations(); 
     const undoBtn = document.getElementById('undo-btn');
     const redoBtn = document.getElementById('redo-btn');
+    const resetBtn = document.getElementById('reset-btn');
 
     if (undoBtn) undoBtn.addEventListener('click', undo);
     if (redoBtn) redoBtn.addEventListener('click', redo);
+    if (resetBtn) resetBtn.addEventListener('click', clear);
 
     // Color pickers per class (optional)
     document.querySelectorAll('.color-picker').forEach(picker => {
@@ -172,4 +183,130 @@ document.addEventListener('DOMContentLoaded', () => {
     
 });
 
+async function autoAnnotate(imageFile) {
+    const formData = new FormData();
+    formData.append('image', imageFile);
+
+    const response = await fetch('/auto-annotate/', {
+  method: 'POST',
+  body: formData,
+});
+
+    if (!response.ok) {
+        const err = await response.text();
+        throw new Error("Auto annotation failed: " + err);
+    }
+
+    const data = await response.json();
+    return data.annotations;  // Must return [{label, x, y, width, height}]
+}
+
+document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
+    const fileInput = document.getElementById('image-upload');
+    
+    if (!fileInput.files || fileInput.files.length === 0) {
+        alert("Please select an image first.");
+        fileInput.click();  // trigger file chooser
+        return;
+    }
+
+    const file = fileInput.files[0];
+
+    try {
+        const annotations = await autoAnnotate(file);
+
+        // Add to current shapes
+        shapes = shapes.concat(annotations.map(box => ({
+        x: box.x,
+        y: box.y,
+        w: box.width,
+        h: box.height,
+        label: box.label,
+        color: box.color,
+        source: "auto" // from auto annotation
+    })));
+
+
+        drawAll();
+        updateShapeList();
+    } catch (error) {
+        console.error("Auto annotation error:", error);
+        alert("Failed to auto annotate.");
+    }
+});
+
+
+function getAllAnnotationsFromCanvas() {
+    return shapes.map(shape => ({
+        x: shape.x,
+        y: shape.y,
+        width: shape.w,
+        height: shape.h,
+        label: shape.label,
+        source: shape.source || "manual"
+    }));
+}
+
+// Save annotations to backend
+async function saveAnnotations() {
+    const annotations = getAllAnnotationsFromCanvas();
+    const response = await fetch("/save-annotations/", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken") // only needed if CSRF enabled
+        },
+        body: JSON.stringify({
+            image_id: imageId,
+            annotations: annotations
+        })
+    });
+
+    if (!response.ok) {
+        throw new Error(`Failed to save annotations: ${await response.text()}`);
+    }
+}
+
+// Export annotations after saving
+async function exportAnnotations(format) {
+    try {
+        await saveAnnotations();
+        window.location.href = `/export/${format}/${imageId}/`;
+    } catch (err) {
+        alert("Export failed: " + err.message);
+        console.error(err);
+    }
+}
+
+// Helper to get CSRF token (needed if CSRF is active)
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== "") {
+        const cookies = document.cookie.split(";");
+        for (let cookie of cookies) {
+            cookie = cookie.trim();
+            if (cookie.startsWith(name + "=")) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+
+// trigger exportation
+document.addEventListener("DOMContentLoaded", function () {
+    const imageId = document.body.dataset.imageId;
+
+    document.getElementById("export-yolo").addEventListener("click", function (e) {
+        e.preventDefault();
+        exportAnnotations("yolo");
+    });
+
+    document.getElementById("export-coco").addEventListener("click", function (e) {
+        e.preventDefault();
+        exportAnnotations("coco");
+    });
+});
 
