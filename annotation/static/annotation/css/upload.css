@@ -41,6 +41,7 @@ body {
   justify-content: center;
   align-items: center;
   transition: 0.5s ease-in-out;
+  margin-bottom: 1rem;
 }
 
 .drop-text {
@@ -56,7 +57,7 @@ body {
   transform: scale(0.98);
 }
 
-.uploaded-area {
+/* .uploaded-area {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -65,36 +66,71 @@ body {
   margin-top: .5rem;
   width: 100%;
   max-width: 400px;
-}
-
-.file-info{
-  display: flex;
-  text-align: left;
-  justify-content: center;
-}
+} */
 
 .preview {
-  display: none;
-  margin: .75rem .5rem .75rem .5rem;
-  padding-right: .75rem;
-  width: 100%;
-  max-width: 120px;
-  max-height: 120px;
-  object-fit: contain;
+  width:60px;
+  height:60px;
+  object-fit:cover;
+  border-radius:3px;
+  background-color: var(--bs-tertiary-bg);
 }
 
-.bar {
-  height: 100%;
-  width: 0%
+.progress_area{
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: clamp(180px, 35vh, 360px); 
+  overflow-y: auto;
+  padding-right: 8px;                     
+  scrollbar-gutter: stable both-edges;    
+  overscroll-behavior: contain;          
+  -webkit-overflow-scrolling: touch;
 }
 
-.progress {
-  height: 8px;
-  background: #eee;
-  border-radius: 50px;
-  margin-top: 12px;
-  overflow: hidden;
-  display: none
+.uploaded_area{
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: clamp(140px, 30vh, 280px);
+  overflow-y: auto;
+  padding-right: 8px;
+  scrollbar-gutter: stable both-edges;
+  overscroll-behavior: contain;
+}
+
+.progress_area .row, .uploaded_area .row { 
+  min-height: 64px; 
+  align-items: center; 
+}
+
+
+.progress_area::-webkit-scrollbar,
+.uploaded_area::-webkit-scrollbar{
+  width: 10px;
+}
+.progress_area::-webkit-scrollbar-track,
+.uploaded_area::-webkit-scrollbar-track{
+  background: #f2f2f2;
+  border-radius: 999px;
+}
+.progress_area::-webkit-scrollbar-thumb,
+.uploaded_area::-webkit-scrollbar-thumb{
+  background: #cfcfcf;
+  border-radius: 999px;
+}
+.progress_area::-webkit-scrollbar-thumb:hover,
+.uploaded_area::-webkit-scrollbar-thumb:hover{
+  background: #bdbdbd;
+}
+
+/* Firefox */
+@supports (scrollbar-width: thin){
+  .progress_area,
+  .uploaded_area{
+    scrollbar-width: thin;
+    scrollbar-color: #cfcfcf #f2f2f2;
+  }
 }
 
 .actions {
