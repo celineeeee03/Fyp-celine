@@ -1,0 +1,8 @@
+YOLO class mapping (id - name):
+0 - car
+1 - bus
+2 - motorcycle
+3 - truck
+
+
+COCO- JSON vehicle class mentioned in the file 

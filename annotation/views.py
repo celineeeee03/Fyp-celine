@@ -16,6 +16,25 @@ import json
 import zipfile
 import io
 
+CLASSES = ["car", "bus", "motorcycle", "truck"]
+CLASS_TO_ID = {name: i for i, name in enumerate(CLASSES)}
+
+def get_cls_id_from_annotation(ann):
+    """
+    Returns a YOLO class id (0..3) from annotation.
+    """
+    
+    label = (getattr(ann, "label", "") or "").strip().lower()
+    if label in CLASS_TO_ID:
+        return CLASS_TO_ID[label]
+
+    
+    if hasattr(ann, "class_id") and ann.class_id in range(len(CLASSES)):
+        return int(ann.class_id)
+
+    
+    return 0
+
 def parse_id_batch(request):
     ids_param = request.GET.get("ids", "").strip()
     if not ids_param:
@@ -219,20 +238,32 @@ class ExportYOLOAPIView(APIView):
         try:
             image = UploadedImage.objects.get(id=image_id)
             annotations = image.annotations.all()
-            img_width = image.image.width
-            img_height = image.image.height
+            img_w, img_h = image.image.width, image.image.height
+
+            def clamp(v): 
+                return max(0.0, min(1.0, float(v)))
 
             lines = []
             for ann in annotations:
-                cls_id = 0  # You can map this dynamically
-                x_center = (ann.x + ann.width / 2) / img_width
-                y_center = (ann.y + ann.height / 2) / img_height
-                w_norm = ann.width / img_width
-                h_norm = ann.height / img_height
-                lines.append(f"{cls_id} {x_center} {y_center} {w_norm} {h_norm}")
+                cls_id = get_cls_id_from_annotation(ann)
 
-            response = HttpResponse("\n".join(lines), content_type="text/plain")
-            response['Content-Disposition'] = f'attachment; filename={image.id}.txt'
+                x_center = (ann.x + ann.width / 2) / img_w
+                y_center = (ann.y + ann.height / 2) / img_h
+                w_norm   = ann.width / img_w
+                h_norm   = ann.height / img_h
+
+                x_center = clamp(x_center)
+                y_center = clamp(y_center)
+                w_norm   = clamp(w_norm)
+                h_norm   = clamp(h_norm)
+
+                # format to fixed decimals (YOLO readers are fine with floats)
+                lines.append(f"{cls_id} "
+                             f"{x_center:.6f} {y_center:.6f} {w_norm:.6f} {h_norm:.6f}")
+
+            content = "\n".join(lines) + ("\n" if lines else "")
+            response = HttpResponse(content, content_type="text/plain")
+            response["Content-Disposition"] = f'attachment; filename="{image.id}.txt"'
             return response
 
         except UploadedImage.DoesNotExist:
@@ -245,34 +276,38 @@ class ExportCOCOAPIView(APIView):
             image = UploadedImage.objects.get(id=image_id)
             annotations = image.annotations.all()
 
-            coco_data = {
-                "images": [
-                    {
-                        "id": image.id,
-                        "file_name": image.image.name,
-                        "width": image.image.width,
-                        "height": image.image.height
-                    }
-                ],
+            # COCO categories — commonly 1..N (not 0..N-1)
+            categories = [{"id": i + 1, "name": name} for i, name in enumerate(CLASSES)]
+
+            coco = {
+                "images": [{
+                    "id": int(image.id),
+                    "file_name": image.image.name,     
+                    "width": image.image.width,
+                    "height": image.image.height,
+                }],
                 "annotations": [],
-                "categories": [{"id": 1, "name": "vehicle"}]
+                "categories": categories,
             }
 
-            for idx, ann in enumerate(annotations, start=1):
-                coco_data["annotations"].append({
-                    "id": idx,
-                    "image_id": image.id,
-                    "category_id": 1,
-                    "bbox": [ann.x, ann.y, ann.width, ann.height],
-                    "area": ann.width * ann.height,
-                    "iscrowd": 0
-                })
+            ann_id = 1
+            for ann in annotations:
+                cls_id = get_cls_id_from_annotation(ann)   # 0..3
+                category_id = cls_id + 1                   # COCO ids starts from 1 
 
-            response = HttpResponse(
-                json.dumps(coco_data, indent=4),
-                content_type="application/json"
-            )
-            response['Content-Disposition'] = f'attachment; filename={image.id}.json'
+                coco["annotations"].append({
+                    "id": ann_id,
+                    "image_id": int(image.id),
+                    "category_id": category_id,
+                    "bbox": [float(ann.x), float(ann.y), float(ann.width), float(ann.height)],  # [x,y,w,h] in pixels
+                    "area": float(ann.width * ann.height),
+                    "iscrowd": 0,
+                    "segmentation": [],  # optional; empty for boxes-only datasets
+                })
+                ann_id += 1
+
+            response = HttpResponse(json.dumps(coco, indent=2), content_type="application/json")
+            response["Content-Disposition"] = f'attachment; filename="{image.id}.json"'
             return response
 
         except UploadedImage.DoesNotExist:
