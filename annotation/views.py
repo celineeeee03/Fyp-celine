@@ -16,7 +16,16 @@ import json
 import zipfile
 import io
 
-
+def parse_id_batch(request):
+    ids_param = request.GET.get("ids", "").strip()
+    if not ids_param:
+        return None
+    try:
+        ids = [int(s) for s in ids_param.split(",") if s.strip().isdigit()]
+        return ids or None
+    except ValueError:
+        return None
+    
 class UploadImageView(APIView):
     def post(self, request, *args, **kwargs):
         serializer = UploadedImageSerializer(data=request.data)
@@ -24,6 +33,47 @@ class UploadImageView(APIView):
             uploaded_image = serializer.save()
             return Response({'status': 'success', 'image_id': uploaded_image.id}, status=status.HTTP_201_CREATED)
         return Response({'status': 'error', 'message': serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+    
+class ImageIndexAPIView(APIView):
+    permission_classes = [AllowAny]
+    def get(self, request, image_id):
+        ids = parse_id_batch(request)
+        if ids is None:
+            ids = list(UploadedImage.objects.order_by("id").values_list("id", flat=True))
+        total = len(ids)
+        if total == 0:
+            return Response({"error": "no images"}, status=404)
+        try:
+            index = ids.index(int(image_id)) + 1
+        except ValueError:
+            return Response({"error": "image not found in set"}, status=404)
+        return Response({"image_id": int(image_id), "index": index, "total": total})
+
+    
+class ImageNavAPIView(APIView):
+    permission_classes = [AllowAny]
+    def get(self, request, image_id, direction):
+        ids = parse_id_batch(request)
+        if ids is None:
+            ids = list(UploadedImage.objects.order_by("id").values_list("id", flat=True))
+        total = len(ids)
+        if total == 0:
+            return Response({"error": "no images"}, status=404)
+        try:
+            i = ids.index(int(image_id))
+        except ValueError:
+            return Response({"error": "image not found in set"}, status=404)
+
+        if direction == "next":
+            i = (i + 1) % total
+        elif direction == "prev":
+            i = (i - 1) % total
+        else:
+            return Response({"error": "bad direction"}, status=400)
+
+        new_id = int(ids[i])
+        return Response({"image_id": new_id, "index": i + 1, "total": total})
+
 
 class SaveAnnotationAPIView(APIView):
     permission_classes = [AllowAny]
@@ -40,35 +90,27 @@ class SaveAnnotationAPIView(APIView):
             # Get the image object
             image = get_object_or_404(UploadedImage, id=image_id)
 
-            # Process each annotation
-            for anno in annotations:
-                required_fields = ['x', 'y', 'width', 'height', 'label', 'source']
-                for field in required_fields:
-                    if field not in anno:
-                        return Response(
-                            {'status': 'error', 'message': f"Missing key: {field}"},
-                            status=status.HTTP_400_BAD_REQUEST
-                        )
+            # Wipe existing, then bulk create the new set
+            Annotation.objects.filter(image=image).delete()
 
-                # Create annotation entry
-                Annotation.objects.create(
+            new_rows = []
+            for a in annotations:
+                for key in ['x','y','width','height','label','source']:
+                    if key not in a:
+                        return Response({'status':'error','message':f'Missing key: {key}'}, status=400)
+                new_rows.append(Annotation(
                     image=image,
-                    x=anno['x'],
-                    y=anno['y'],
-                    width=anno['width'],
-                    height=anno['height'],
-                    label=anno['label'],
-                    source=anno['source']  # manual or auto
-                )
+                    x=a['x'], y=a['y'],
+                    width=a['width'], height=a['height'],
+                    label=a['label'], source=a['source'],
+                ))
+            if new_rows:
+                Annotation.objects.bulk_create(new_rows)
 
-            return Response({'status': 'success', 'message': 'Annotations saved'})
-
+            return Response({'status': 'success', 'count': len(new_rows)})
         except Exception as e:
-            return Response(
-                {'status': 'error', 'message': str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-
+            return Response({'status': 'error', 'message': str(e)}, status=500)
+        
 class GetAnnotationsAPIView(APIView):
     def get(self, request, image_id):
         try:
