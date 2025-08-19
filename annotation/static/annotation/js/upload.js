@@ -1,5 +1,8 @@
 console.log("Upload page ready.");
 
+// ---------- Initiate a fresh session ----------
+localStorage.removeItem('imageSet');
+
 // ---- form submission handler ---------------------------------------------
 // document.getElementById('uploadForm').addEventListener('submit', async function(e) {
 //   e.preventDefault();
@@ -165,6 +168,7 @@ function resetUploader() {
   }
   activeUploads.clear();
 
+
   // 2) revoke all preview object URLs
   for (const url of blobUrlById.values()) {
     try { URL.revokeObjectURL(url); } catch {}
@@ -174,6 +178,7 @@ function resetUploader() {
   // 3) wipe state used for redirect
   uploadedIds.length = 0;
   lastUploadedId = null;
+  localStorage.removeItem('imageSet');
 
   // 4) clear UI + input
   fileInput.value = "";
@@ -224,6 +229,9 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
         // enable the green button
         uploadBtn.hidden = false;
         uploadBtn.disabled = ONLY_REDIRECT_WHEN_ALL_DONE ? activeUploads.size > 0 : false;
+
+        // persist the current batch for the annotate page
+        localStorage.setItem('imageSet', JSON.stringify(uploadedIds));
       } else {
         upsertProgressRow({ fileId, name, percent: 0, size, error: true, previewUrl });
         alert(res.message || "Upload failed.");
