@@ -1,14 +1,22 @@
-html, body, .site-wrap, main {
-    height: 100%;
+html,
+body,
+.site-wrap,
+main {
+    height: 100vh;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
     flex: 1;
+    background-color: #F2F0EF !important;
 }
 
 
 /* Top Nav Bar */
+.toolbar {
+    z-index: 1;
+}
+
 .toolbar .tb-item {
     display: flex;
     flex-direction: column;
@@ -22,6 +30,7 @@ html, body, .site-wrap, main {
     line-height: 1;
     text-decoration: none;
     border-radius: .5rem;
+    z-index: 1;
 }
 
 .toolbar .tb-item i {
@@ -45,12 +54,21 @@ html, body, .site-wrap, main {
 }
 
 /* Floating Sidebar (left)*/
+/* Position the sidebar fixed on the left */
+/* .sidebar {
+    position: absolute;
+    left: 1rem;
+    top: 1rem;
+    z-index: 10;
+} */
+
 .sidebar-sticky {
     position: relative;
     left: .25rem;
     border-radius: 10px;
     padding: 1rem 0;
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.03);
+    box-shadow: 12px 12px 24px #9b9b9b,
+                -12px -12px 24px #ffffff;
     top: calc(var(--toolbar-h, 56px) + 1rem);
     height: auto;
     width: auto;
@@ -212,48 +230,20 @@ html, body, .site-wrap, main {
     animation: gooeyEffect-5 250ms 1;
 }
 
-/* Image Placement (Center)*/
-#image-container {
-    position: relative;
-    display: inline-block;
-    max-width: 100%;
+.tool-btn.active {
+    background: rgba(255, 255, 255, .08);
+    border-radius: .5rem;
 }
 
-#image-to-annotate {
-    display: block;
-    max-width: 100%;
-    height: auto;
-}
-
-#canvas {
-    position: absolute;
-    inset: 0;
-    pointer-events: auto;
-}
-
-.workspace {
-    /* This allows the absolute-positioned sidebar to be placed correctly */
-    position: relative;
-    padding-left: 7rem; /* Make space for the sidebar */
-}
-
-/* Position the sidebar fixed on the left */
-.sidebar {
-    position: absolute;
-    left: 1rem;
-    top: 1rem;
-    z-index: 10;
-}
-
+/* The central column holding the image and canvas */
 /* This is the main Flexbox row that holds your two content columns */
 .workspace {
     position: relative;
-    padding-left: 7rem;
     flex-grow: 1; /* Allows the workspace to fill the main area */
     display: flex; /* This is key for managing the .row's height */
 }
 
-.workspace > .row {
+.workspace>.row {
     display: flex;
     justify-content: center;
     gap: 1rem;
@@ -261,70 +251,30 @@ html, body, .site-wrap, main {
     align-items: stretch; /* This is the magic property! */
 }
 
-/* The central column holding the image and canvas */
+/* RESPONSIVE container for your image and canvas */
 .canvas-col {
     flex-grow: 1;
     display: flex;
     justify-content: center;
+    padding-left: 2rem;
 }
 
-/* The right-side column for annotation info */
-.info-col {
-    flex-shrink: 0;
-    width: 320px;
-    border-left: 1px solid #e0e0e0;
-    padding-left: 1rem;
-    background-color: #fafafa; 
-    padding-top: 1rem;
-    visibility: hidden;
-}
-
-.shape-item {
-    border: 1px solid #e0e0e0;
-    border-radius: 6px;
-    margin-bottom: 0.5rem;
-    background-color: #fff;
-}
-
-/* Style for the clickable header */
-.shape-item summary {
-    padding: 0.5rem 0.75rem;
-    font-weight: 500;
-    cursor: pointer;
-    outline: none; /* Removes the default focus ring */
-}
-
-/* Style for the coordinate text inside the dropdown */
-.shape-coords {
-    padding: 0.5rem 0.75rem 0.75rem;
-    border-top: 1px solid #e0e0e0;
-    color: #555;
-    font-family: monospace;
-}
-
-.shape-item.highlighted > summary {
-    background-color: #dbeafe; 
-}
-
-.loader-content h2 {
-    padding: 20px 30px;
-    background: rgba(0, 0, 0, 0.5);
-    border-radius: 10px;
-    color: white; 
-}
-
-/* RESPONSIVE container for your image and canvas */
 #image-container {
     position: relative;
-    width: 75vw; /* Width is 75% of the viewport width */
-    max-width: 1100px; /* But it won't grow larger than 1100px */
+    width: 100vw; /* Width is 100% of the viewport width */
+    max-width: 1080px; /* But it won't grow larger than 1080px */
     aspect-ratio: 16 / 9; /* Maintain a 16:9 aspect ratio */
-    border: 1px solid #ddd;
-    background-color: #f0f0f0; /* Darker background for better contrast */
+    /* border: 1px solid #ddd; */
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 8px; /* Optional rounded corners */
+    border-radius: 5px;
+    background: #f0f0f0;
+    box-shadow: rgba(50, 50, 93, 0.25) 0px 30px 50px -12px inset, 
+                rgba(0, 0, 0, 0.3) 0px 18px 26px -18px inset,
+                10px 10px 20px #cccccc,
+                -10px -10px 20px #f4f4f4;
+    overflow: hidden;
 }
 
 /* Style the image to fit inside the container */
@@ -342,6 +292,54 @@ html, body, .site-wrap, main {
     left: 0;
     width: 100%;
     height: 100%;
+    inset:0;
+}
+
+/* The right-side column for annotation info */
+.info-col {
+    flex-shrink: 0;
+    width: auto;
+    border-left: 1px solid #e0e0e0;
+    padding-left: 1rem;
+    background-color: #fafafa;
+    padding-top: 1rem;
+    visibility: hidden;
+    z-index: 1;
+}
+
+.shape-item {
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+    background-color: #fff;
+}
+
+/* Style for the clickable header */
+.shape-item summary {
+    padding: 0.5rem 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+    /* Removes the default focus ring */
+}
+
+/* Style for the coordinate text inside the dropdown */
+.shape-coords {
+    padding: 0.5rem 0.75rem 0.75rem;
+    border-top: 1px solid #e0e0e0;
+    color: #555;
+    font-family: monospace;
+}
+
+.shape-item.highlighted>summary {
+    background-color: #dbeafe;
+}
+
+.loader-content h2 {
+    padding: 20px 30px;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 10px;
+    color: white;
 }
 
 #shapes {
@@ -363,12 +361,15 @@ html, body, .site-wrap, main {
     left: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(40, 40, 40, 0.7); /* Semi-transparent dark gray */
-    display: none; /* Initially hidden */
+    background-color: rgba(40, 40, 40, 0.7);
+    /* Semi-transparent dark gray */
+    display: none;
+    /* Initially hidden */
     justify-content: center;
     align-items: center;
     z-index: 1000;
     color: white;
     font-size: 1.5rem;
-    backdrop-filter: blur(5px); /* Optional: blurs the background */
+    backdrop-filter: blur(5px);
+    /* Optional: blurs the background */
 }
