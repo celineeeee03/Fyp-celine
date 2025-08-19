@@ -16,7 +16,16 @@ import json
 import zipfile
 import io
 
-
+def parse_id_batch(request):
+    ids_param = request.GET.get("ids", "").strip()
+    if not ids_param:
+        return None
+    try:
+        ids = [int(s) for s in ids_param.split(",") if s.strip().isdigit()]
+        return ids or None
+    except ValueError:
+        return None
+    
 class UploadImageView(APIView):
     def post(self, request, *args, **kwargs):
         serializer = UploadedImageSerializer(data=request.data)
@@ -24,6 +33,47 @@ class UploadImageView(APIView):
             uploaded_image = serializer.save()
             return Response({'status': 'success', 'image_id': uploaded_image.id}, status=status.HTTP_201_CREATED)
         return Response({'status': 'error', 'message': serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+    
+class ImageIndexAPIView(APIView):
+    permission_classes = [AllowAny]
+    def get(self, request, image_id):
+        ids = parse_id_batch(request)
+        if ids is None:
+            ids = list(UploadedImage.objects.order_by("id").values_list("id", flat=True))
+        total = len(ids)
+        if total == 0:
+            return Response({"error": "no images"}, status=404)
+        try:
+            index = ids.index(int(image_id)) + 1
+        except ValueError:
+            return Response({"error": "image not found in set"}, status=404)
+        return Response({"image_id": int(image_id), "index": index, "total": total})
+
+    
+class ImageNavAPIView(APIView):
+    permission_classes = [AllowAny]
+    def get(self, request, image_id, direction):
+        ids = parse_id_batch(request)
+        if ids is None:
+            ids = list(UploadedImage.objects.order_by("id").values_list("id", flat=True))
+        total = len(ids)
+        if total == 0:
+            return Response({"error": "no images"}, status=404)
+        try:
+            i = ids.index(int(image_id))
+        except ValueError:
+            return Response({"error": "image not found in set"}, status=404)
+
+        if direction == "next":
+            i = (i + 1) % total
+        elif direction == "prev":
+            i = (i - 1) % total
+        else:
+            return Response({"error": "bad direction"}, status=400)
+
+        new_id = int(ids[i])
+        return Response({"image_id": new_id, "index": i + 1, "total": total})
+
 
 class SaveAnnotationAPIView(APIView):
     permission_classes = [AllowAny]
@@ -40,35 +90,27 @@ class SaveAnnotationAPIView(APIView):
             # Get the image object
             image = get_object_or_404(UploadedImage, id=image_id)
 
-            # Process each annotation
-            for anno in annotations:
-                required_fields = ['x', 'y', 'width', 'height', 'label', 'source']
-                for field in required_fields:
-                    if field not in anno:
-                        return Response(
-                            {'status': 'error', 'message': f"Missing key: {field}"},
-                            status=status.HTTP_400_BAD_REQUEST
-                        )
+            # Wipe existing, then bulk create the new set
+            Annotation.objects.filter(image=image).delete()
 
-                # Create annotation entry
-                Annotation.objects.create(
+            new_rows = []
+            for a in annotations:
+                for key in ['x','y','width','height','label','source']:
+                    if key not in a:
+                        return Response({'status':'error','message':f'Missing key: {key}'}, status=400)
+                new_rows.append(Annotation(
                     image=image,
-                    x=anno['x'],
-                    y=anno['y'],
-                    width=anno['width'],
-                    height=anno['height'],
-                    label=anno['label'],
-                    source=anno['source']  # manual or auto
-                )
+                    x=a['x'], y=a['y'],
+                    width=a['width'], height=a['height'],
+                    label=a['label'], source=a['source'],
+                ))
+            if new_rows:
+                Annotation.objects.bulk_create(new_rows)
 
-            return Response({'status': 'success', 'message': 'Annotations saved'})
-
+            return Response({'status': 'success', 'count': len(new_rows)})
         except Exception as e:
-            return Response(
-                {'status': 'error', 'message': str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-
+            return Response({'status': 'error', 'message': str(e)}, status=500)
+        
 class GetAnnotationsAPIView(APIView):
     def get(self, request, image_id):
         try:
@@ -77,6 +119,9 @@ class GetAnnotationsAPIView(APIView):
 
             data = {
                 "image_url": image.image.url,
+                # Add these two new lines
+                "original_width": image.image.width,
+                "original_height": image.image.height,
                 "annotations": [
                     {
                         "x": ann.x,
@@ -92,45 +137,44 @@ class GetAnnotationsAPIView(APIView):
         except UploadedImage.DoesNotExist:
             return Response({"error": "Image not found"}, status=status.HTTP_404_NOT_FOUND)
 
-
 class AutoAnnotateAPIView(APIView):
     parser_classes = [MultiPartParser]
 
-    def post(self, request, *args, **kwargs):
-        image_file = request.FILES.get('image')
-        image_id = request.data.get('image_id')  # Optional, for already uploaded images
-
-        # Validate that at least one source of image is provided
-        if not image_file and not image_id:
-            return Response({"error": "No image or image_id provided."}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Handle new uploads
-        if image_file:
-            # Create a new UploadedImage record
-            uploaded_image = UploadedImage.objects.create(image=image_file)
-        # handles existing image is referenced by ID
-        else:
-            # Retrieve the UploadedImage instance from DB by ID
+    def post(self, request, image_id=None, *args, **kwargs):
+        # The image_id from the URL takes precedence
+        if image_id:
             uploaded_image = get_object_or_404(UploadedImage, id=image_id)
+        
+        # Fallback for handling a direct file upload without an ID
+        else:
+            image_file = request.FILES.get('image')
+            if not image_file:
+                return Response({"error": "No image file provided."}, status=status.HTTP_400_BAD_REQUEST)
+            uploaded_image = UploadedImage.objects.create(image=image_file)
+
+        # --- The rest of the logic remains the same ---
 
         # Run YOLO detection
+        # Use the image content directly from the model instance to avoid re-reading
+        image_content = uploaded_image.image.read()
+        
         with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp:
-            tmp.write(uploaded_image.image.read())
+            tmp.write(image_content)
             tmp_path = tmp.name
 
         model = YOLO("yolov8m.pt")
         results = model.predict(
             source=tmp_path,
-            conf=0.5,   # higher confidence → fewer low-quality boxes
-            iou=0.4     # lower IoU → stricter duplicate removal
+            conf=0.5,
+            iou=0.4
         )
         os.remove(tmp_path)
 
         color_map = {
-            'car': '#FF0000',        # red
-            'truck': '#00FF00',      # green
-            'bus': '#0000FF',        # blue
-            'motorcycle': '#FFA500',  # orange
+            'car': '#FF0000',
+            'truck': '#00FF00',
+            'bus': '#0000FF',
+            'motorcycle': '#FFA500',
         }
 
         annotations = []
@@ -140,15 +184,19 @@ class AutoAnnotateAPIView(APIView):
                 label = result.names[cls_id].lower()
                 if label in color_map:
                     x1, y1, x2, y2 = box.xyxy[0].tolist()
-                    annotation = Annotation.objects.create(
+                    
+                    # Create the annotation record in the database
+                    Annotation.objects.create(
                         image=uploaded_image,
                         x=x1,
                         y=y1,
                         width=x2 - x1,
                         height=y2 - y1,
                         label=label,
-                        source="auto"  # Track this as auto-generated
+                        source="auto"
                     )
+                    
+                    # Prepare the annotation data to be sent back to the frontend
                     annotations.append({
                         "label": label,
                         "x": x1,
