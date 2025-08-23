@@ -2,6 +2,7 @@ const image = document.getElementById('image-to-annotate');
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
+
 let startX = 0;
 let startY = 0;
 let drawing = false;
@@ -559,6 +560,7 @@ function getAllAnnotationsFromCanvas() {
 // Save annotations to backend
 async function saveAnnotations() {
     const annotations = getAllAnnotationsFromCanvas();
+    const imageId = window.imageId;
     const response = await fetch("/save-annotations/", {
         method: "POST",
         headers: {
@@ -580,7 +582,7 @@ async function saveAnnotations() {
 async function exportAnnotations(format) {
     try {
         await saveAnnotations();
-        window.location.href = `/export/${format}/${window.imageId}/`;
+        window.location.href = `/export/${format}/zip/`;
     } catch (err) {
         alert("Export failed: " + err.message);
         console.error(err);
@@ -607,12 +609,12 @@ function getCookie(name) {
 document.addEventListener("DOMContentLoaded", function () {
     const imageId = document.body.dataset.imageId;
 
-    document.getElementById("export-yolo").addEventListener("click", function (e) {
+    document.getElementById("export-yolo-zip").addEventListener("click", function (e) {
         e.preventDefault();
         exportAnnotations("yolo");
     });
 
-    document.getElementById("export-coco").addEventListener("click", function (e) {
+    document.getElementById("export-coco-zip").addEventListener("click", function (e) {
         e.preventDefault();
         exportAnnotations("coco");
     });
