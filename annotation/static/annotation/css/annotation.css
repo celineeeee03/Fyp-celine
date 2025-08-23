@@ -8,13 +8,18 @@ main {
     display: flex;
     flex-direction: column;
     flex: 1;
-    background-color: #F2F0EF !important;
+    background: -moz-linear-gradient(top, #212529 0%, #5D5E5A 100%);
+    background: -webkit-linear-gradient(top, #212529 0%, #5D5E5A 100%);
+    background: linear-gradient(to bottom, #212529 0%, #5D5E5A 100%);
 }
 
 
 /* Top Nav Bar */
 .toolbar {
     z-index: 1;
+    background-color: black !important;
+    box-shadow: 6px 6px 12px #1E1E1E,
+            -6px -6px 12px #1E1E1E;
 }
 
 .toolbar .tb-item {
@@ -31,6 +36,7 @@ main {
     text-decoration: none;
     border-radius: .5rem;
     z-index: 1;
+    background-color: black !important;
 }
 
 .toolbar .tb-item i {
@@ -39,6 +45,7 @@ main {
 
 #vehicle-class-container {
     position: relative;
+    background: black !important;
 }
 
 .status-dot {
@@ -53,22 +60,18 @@ main {
     min-width: 500px !important;
 }
 
-/* Floating Sidebar (left)*/
-/* Position the sidebar fixed on the left */
-/* .sidebar {
-    position: absolute;
-    left: 1rem;
-    top: 1rem;
-    z-index: 10;
-} */
-
 .sidebar-sticky {
     position: relative;
     left: .25rem;
-    border-radius: 10px;
+    border-radius: 12px;
+    border: 1px solid #1e1e1e;
     padding: 1rem 0;
-    box-shadow: 12px 12px 24px #9b9b9b,
-                -12px -12px 24px #ffffff;
+    background: rgba(0, 0, 0, 0.65);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    box-shadow: 6px 6px 12px #383838,
+                -6px -6px 12px #282828,
+                inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
     top: calc(var(--toolbar-h, 56px) + 1rem);
     height: auto;
     width: auto;
@@ -119,7 +122,7 @@ main {
     left: 1rem;
     width: 3.5rem;
     height: 3.5rem;
-    background: var(--bs-secondary);
+    background: #dbeafe;
     border-radius: 17.5px;
     transition: 250ms cubic-bezier(1, 0.2, 0.1, 1.2) all;
 }
@@ -256,7 +259,7 @@ main {
     flex-grow: 1;
     display: flex;
     justify-content: center;
-    padding-left: 2rem;
+    padding-left: 1rem;
 }
 
 #image-container {
@@ -264,16 +267,17 @@ main {
     width: 100vw; /* Width is 100% of the viewport width */
     max-width: 1080px; /* But it won't grow larger than 1080px */
     aspect-ratio: 16 / 9; /* Maintain a 16:9 aspect ratio */
-    /* border: 1px solid #ddd; */
+    border: 1px solid #404447;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 5px;
-    background: #f0f0f0;
-    box-shadow: rgba(50, 50, 93, 0.25) 0px 30px 50px -12px inset, 
-                rgba(0, 0, 0, 0.3) 0px 18px 26px -18px inset,
-                10px 10px 20px #cccccc,
-                -10px -10px 20px #f4f4f4;
+    border-radius: 8px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    /* background: rgba(255, 255, 255, 0.15); */
+    background: rgba(33, 37, 41, 0.35);
+    box-shadow: rgba(171, 173, 176, 0.25) 0px 30px 50px -12px inset, 
+                rgba(196, 197, 199, 0.3) 0px 18px 26px -18px inset;
     overflow: hidden;
 }
 
@@ -283,6 +287,8 @@ main {
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
+    box-shadow: 12px 12px 24px #1e1e1e,
+                -12px -12px 24px #1e1e1e;
 }
 
 /* Position the canvas to perfectly overlay the container */
@@ -299,9 +305,17 @@ main {
 .info-col {
     flex-shrink: 0;
     width: auto;
-    border-left: 1px solid #e0e0e0;
-    padding-left: 1rem;
-    background-color: #fafafa;
+    border-left: 1px solid #404447;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(20px);
+    /* box-shadow: 
+    6px 6px 12px #383838,
+    -6px -6px 12px #282828,
+    inset 0 0 3.5px 1px rgba(64, 68, 71, .47); */
+    box-shadow: 6px 6px 12px #383838, inset 0 0 3.5px 1px rgba(64, 68, 71, .47);;
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 8px;
     padding-top: 1rem;
     visibility: hidden;
     z-index: 1;
@@ -311,7 +325,8 @@ main {
     border: 1px solid #e0e0e0;
     border-radius: 6px;
     margin-bottom: 0.5rem;
-    background-color: #fff;
+    color: #fff;
+    background-color: #212529;
 }
 
 /* Style for the clickable header */
@@ -327,12 +342,13 @@ main {
 .shape-coords {
     padding: 0.5rem 0.75rem 0.75rem;
     border-top: 1px solid #e0e0e0;
-    color: #555;
+    color: #c6c6c6;
     font-family: monospace;
 }
 
 .shape-item.highlighted>summary {
     background-color: #dbeafe;
+    color: var(--bs-primary-hover);
 }
 
 .loader-content h2 {
