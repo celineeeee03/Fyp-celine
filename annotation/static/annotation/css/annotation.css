@@ -17,9 +17,13 @@ main {
 /* Top Nav Bar */
 .toolbar {
     z-index: 1;
-    background-color: black !important;
-    box-shadow: 6px 6px 12px #1E1E1E,
-            -6px -6px 12px #1E1E1E;
+    background: rgba(0, 0, 0, 0.65) !important;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid #404447;
+    box-shadow: 0 6px 12px #1E1E1E,
+                0 2px 1px #707070,
+                inset 0 -1.5px 3.5px 1px rgba(64, 68, 71, .47);
 }
 
 .toolbar .tb-item {
@@ -36,7 +40,7 @@ main {
     text-decoration: none;
     border-radius: .5rem;
     z-index: 1;
-    background-color: black !important;
+    background-color: rgba(0, 0, 0, 0.65) !important;
 }
 
 .toolbar .tb-item i {
@@ -45,7 +49,7 @@ main {
 
 #vehicle-class-container {
     position: relative;
-    background: black !important;
+    background: rgba(0, 0, 0, 0.65) !important;
 }
 
 .status-dot {
@@ -71,6 +75,7 @@ main {
     backdrop-filter: blur(20px);
     box-shadow: 6px 6px 12px #383838,
                 -6px -6px 12px #282828,
+                -2px -2px 1px #707070,
                 inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
     top: calc(var(--toolbar-h, 56px) + 1rem);
     height: auto;
@@ -267,17 +272,20 @@ main {
     width: 100vw; /* Width is 100% of the viewport width */
     max-width: 1080px; /* But it won't grow larger than 1080px */
     aspect-ratio: 16 / 9; /* Maintain a 16:9 aspect ratio */
-    border: 1px solid #404447;
+    border: 2px solid #404447;
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: 8px;
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
-    /* background: rgba(255, 255, 255, 0.15); */
-    background: rgba(33, 37, 41, 0.35);
-    box-shadow: rgba(171, 173, 176, 0.25) 0px 30px 50px -12px inset, 
-                rgba(196, 197, 199, 0.3) 0px 18px 26px -18px inset;
+    background: linear-gradient(145deg, rgba(33, 37, 41, 0.35), rgba(52, 55, 58, 0.2));
+    box-shadow: 2px 2px 4px 1px #707070,
+                rgba(35, 35, 35, 0.55) -8px 8px 22px 12px, 
+                rgba(253,251,212, 0.8) 2px -2px 8px,
+                rgba(18, 18, 18, 0.25) 2px 2px 7px 8px inset, 
+                rgba(32, 32, 32, 0.4) 3px 3px 28px 25px inset,
+                rgba(56, 56, 56, 0.55) 4px 4px 30px 50px inset;
     overflow: hidden;
 }
 
@@ -309,16 +317,13 @@ main {
     padding: 1rem;
     background: rgba(0, 0, 0, 0.65);
     backdrop-filter: blur(20px);
-    /* box-shadow: 
-    6px 6px 12px #383838,
-    -6px -6px 12px #282828,
-    inset 0 0 3.5px 1px rgba(64, 68, 71, .47); */
-    box-shadow: 6px 6px 12px #383838, inset 0 0 3.5px 1px rgba(64, 68, 71, .47);;
+    box-shadow: 6px 6px 12px #383838, 
+                2px -2px 1px #707070, 
+                inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
     -webkit-backdrop-filter: blur(20px);
     border-radius: 8px;
     padding-top: 1rem;
     visibility: hidden;
-    z-index: 1;
 }
 
 .shape-item {
