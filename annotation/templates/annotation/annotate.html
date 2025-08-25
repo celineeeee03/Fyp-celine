@@ -108,47 +108,47 @@
       <main>
         <!-- ======= Canvas =======-->
         <div class="container-fluid position-relative p-3 workspace">
-          <div class="row justify-content-md-center"> <div class="canvas-col">
-            <!-- ======= Floating side nav bar on the left =======-->
-            <nav class="col-auto d-md-block sidebar">
-              <div class="sidebar-sticky">
-                <ul class="side-menu flex-column list-unstyled m-0 p-0">
-                  <li class="nav-item">
-                    <a id="tool-cursor" class="nav-link text-white tool-btn" href="#"><i class="bi bi-cursor"></i><span>Cursor</span></a>
-                  </li>
-                  <li class="nav-item">
-                    <a id="tool-pan" class="nav-link text-white tool-btn" href="#"><i class="bi bi-arrows-move"></i></i><span>Move</span></a> 
-                  </li>
-                  <li class="nav-item">
-                    <a id="tool-bbox" class="nav-link text-white tool-btn" href="#"><i class="bi bi-bounding-box"></i><span>Bounding Box</span></a> 
-                  </li>
-                  <li class="nav-item">
-                    <a id="tool-zoom-in" class="nav-link text-white tool-btn" href="#"><i class="bi bi-zoom-in"></i><span>Zoom In</span></a> 
-                  </li>
-                  <li class="nav-item">
-                    <a id="tool-zoom-out" class="nav-link text-white tool-btn" href="#"><i class="bi bi-zoom-out"></i><span>Zoom Out</span></a> 
-                  </li>
-                </ul>
-              </div>
-            </nav>
-
-            <!-- ======= Image Placeholder in Center=======-->
+          <div class="row justify-content-md-center"> 
             <div class="canvas-col">
-              <div id="image-container" class="col-md-auto" >
+              <!-- ======= Floating side nav bar on the left =======-->
+              <nav class="col-auto d-md-block sidebar">
+                <div class="sidebar-sticky">
+                  <ul class="side-menu flex-column list-unstyled m-0 p-0">
+                    <li class="nav-item">
+                      <a id="tool-cursor" class="nav-link text-white tool-btn" href="#"><i class="bi bi-cursor"></i><span>Cursor</span></a>
+                    </li>
+                    <li class="nav-item">
+                      <a id="tool-pan" class="nav-link text-white tool-btn" href="#"><i class="bi bi-arrows-move"></i></i><span>Move</span></a> 
+                    </li>
+                    <li class="nav-item">
+                      <a id="tool-bbox" class="nav-link text-white tool-btn" href="#"><i class="bi bi-bounding-box"></i><span>Bounding Box</span></a> 
+                    </li>
+                    <li class="nav-item">
+                      <a id="tool-zoom-in" class="nav-link text-white tool-btn" href="#"><i class="bi bi-zoom-in"></i><span>Zoom In</span></a> 
+                    </li>
+                    <li class="nav-item">
+                      <a id="tool-zoom-out" class="nav-link text-white tool-btn" href="#"><i class="bi bi-zoom-out"></i><span>Zoom Out</span></a> 
+                    </li>
+                  </ul>
+                </div>
+              </nav>
+
+              <!-- ======= Image Placeholder in Center=======-->
+              <div id="image-container" class="col-md-auto">
                 <div id="stage">
-                  <img id="image-to-annotate" draggable="false"/>
-                  <canvas id="canvas"></canvas>
+                    <img id="image-to-annotate" draggable="false"/>
+                    <canvas id="canvas"></canvas>
                 </div>
               </div>
-            </div>
 
-            <!-- ======= On the Right =======-->
-            <div class="info-col">
-              <!-- ======= Classes and Object bar on the right top =======-->
-              <!-- ======= Annotation Info/Image List Right Bottom =======-->
-              <h2 class="text-white align-items-center">Annotation Coordinates</h2>
-              <ul id="shapes"></ul>
-            </div>
+              <!-- ======= On the Right =======-->
+              <div class="info-col">
+                <!-- ======= Classes and Object bar on the right top =======-->
+                <!-- ======= Annotation Info/Image List Right Bottom =======-->
+                <h2 class="text-white align-items-center">Annotation Coordinates</h2>
+                <ul id="shapes"></ul>
+              </div>
+            </div>  
           </div>
         </div>
       </main> <!-- ======= End of Main =======-->
