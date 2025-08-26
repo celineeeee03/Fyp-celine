@@ -8,13 +8,22 @@ main {
     display: flex;
     flex-direction: column;
     flex: 1;
-    background-color: #F2F0EF !important;
+    background: -moz-linear-gradient(top, #212529 0%, #5D5E5A 100%);
+    background: -webkit-linear-gradient(top, #212529 0%, #5D5E5A 100%);
+    background: linear-gradient(to bottom, #212529 0%, #5D5E5A 100%);
 }
 
 
 /* Top Nav Bar */
 .toolbar {
     z-index: 1;
+    background: rgba(0, 0, 0, 0.65) !important;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid #404447;
+    box-shadow: 0 6px 12px #1E1E1E,
+                0 2px 1px #707070,
+                inset 0 -1.5px 3.5px 1px rgba(64, 68, 71, .47);
 }
 
 .toolbar .tb-item {
@@ -31,6 +40,7 @@ main {
     text-decoration: none;
     border-radius: .5rem;
     z-index: 1;
+    background-color: rgba(0, 0, 0, 0.65) !important;
 }
 
 .toolbar .tb-item i {
@@ -39,6 +49,7 @@ main {
 
 #vehicle-class-container {
     position: relative;
+    background: rgba(0, 0, 0, 0.65) !important;
 }
 
 .status-dot {
@@ -53,22 +64,19 @@ main {
     min-width: 500px !important;
 }
 
-/* Floating Sidebar (left)*/
-/* Position the sidebar fixed on the left */
-/* .sidebar {
-    position: absolute;
-    left: 1rem;
-    top: 1rem;
-    z-index: 10;
-} */
-
 .sidebar-sticky {
     position: relative;
     left: .25rem;
-    border-radius: 10px;
+    border-radius: 12px;
+    border: 1px solid #1e1e1e;
     padding: 1rem 0;
-    box-shadow: 12px 12px 24px #9b9b9b,
-                -12px -12px 24px #ffffff;
+    background: rgba(0, 0, 0, 0.65);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    box-shadow: 6px 6px 12px #383838,
+                -6px -6px 12px #282828,
+                -2px -2px 1px #707070,
+                inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
     top: calc(var(--toolbar-h, 56px) + 1rem);
     height: auto;
     width: auto;
@@ -119,7 +127,7 @@ main {
     left: 1rem;
     width: 3.5rem;
     height: 3.5rem;
-    background: var(--bs-secondary);
+    background: #dbeafe;
     border-radius: 17.5px;
     transition: 250ms cubic-bezier(1, 0.2, 0.1, 1.2) all;
 }
@@ -239,8 +247,10 @@ main {
 /* This is the main Flexbox row that holds your two content columns */
 .workspace {
     position: relative;
-    flex-grow: 1; /* Allows the workspace to fill the main area */
-    display: flex; /* This is key for managing the .row's height */
+    flex-grow: 1;
+    /* Allows the workspace to fill the main area */
+    display: flex;
+    /* This is key for managing the .row's height */
 }
 
 .workspace>.row {
@@ -256,62 +266,75 @@ main {
     flex-grow: 1;
     display: flex;
     justify-content: center;
-    padding-left: 2rem;
+    gap: .75rem;
 }
 
+/* Style the image to fit inside the container */
 #image-container {
     position: relative;
     width: 100vw; /* Width is 100% of the viewport width */
     max-width: 1080px; /* But it won't grow larger than 1080px */
     aspect-ratio: 16 / 9; /* Maintain a 16:9 aspect ratio */
-    /* border: 1px solid #ddd; */
+    border: 2px solid #404447;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 5px;
-    background: #f0f0f0;
-    box-shadow: rgba(50, 50, 93, 0.25) 0px 30px 50px -12px inset, 
-                rgba(0, 0, 0, 0.3) 0px 18px 26px -18px inset,
-                10px 10px 20px #cccccc,
-                -10px -10px 20px #f4f4f4;
+    border-radius: 8px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    background: linear-gradient(145deg, rgba(33, 37, 41, 0.35), rgba(52, 55, 58, 0.2));
+    box-shadow: 2px 2px 4px 1px #707070,
+                rgba(35, 35, 35, 0.55) -8px 8px 22px 12px,
+                rgba(253, 251, 212, 0.8) 2px -2px 8px,
+                rgba(18, 18, 18, 0.25) 2px 2px 7px 8px inset,
+                rgba(32, 32, 32, 0.4) 3px 3px 28px 25px inset,
+                rgba(56, 56, 56, 0.55) 4px 4px 30px 50px inset;
     overflow: hidden;
 }
 
-/* Style the image to fit inside the container */
-#image-to-annotate {
-    display: block;
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
+/* Position the canvas to perfectly overlay the container */
+#stage{
+    position: inherit;
+    width: 100%;
+    max-width: 1080px;
+    aspect-ratio: 16 / 9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
-/* Position the canvas to perfectly overlay the container */
 #canvas {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
-    height: 100%;
-    inset:0;
+    height: auto;
+    inset: 0;
 }
 
 /* The right-side column for annotation info */
 .info-col {
     flex-shrink: 0;
     width: auto;
-    border-left: 1px solid #e0e0e0;
-    padding-left: 1rem;
-    background-color: #fafafa;
+    border-left: 1px solid #404447;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(20px);
+    box-shadow: 6px 6px 12px #383838,
+                2px -2px 1px #707070,
+                inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 8px;
     padding-top: 1rem;
-    visibility: hidden;
-    z-index: 1;
+    /* visibility: hidden; */
 }
 
 .shape-item {
     border: 1px solid #e0e0e0;
     border-radius: 6px;
     margin-bottom: 0.5rem;
-    background-color: #fff;
+    color: #fff;
+    background-color: #212529;
 }
 
 /* Style for the clickable header */
@@ -327,12 +350,13 @@ main {
 .shape-coords {
     padding: 0.5rem 0.75rem 0.75rem;
     border-top: 1px solid #e0e0e0;
-    color: #555;
+    color: #c6c6c6;
     font-family: monospace;
 }
 
 .shape-item.highlighted>summary {
     background-color: #dbeafe;
+    color: var(--bs-primary-hover);
 }
 
 .loader-content h2 {
@@ -351,7 +375,8 @@ main {
 }
 
 #shapes li.highlighted {
-    background-color: #dbeafe; /* A light blue highlight color */
+    background-color: #dbeafe;
+    /* A light blue highlight color */
     font-weight: bold;
 }
 
@@ -373,3 +398,5 @@ main {
     backdrop-filter: blur(5px);
     /* Optional: blurs the background */
 }
+
+.tb-item.is-disabled, .tb-item:disabled{ opacity:.45; pointer-events:none; }

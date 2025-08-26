@@ -36,7 +36,7 @@ function setTool(tool) {
 }
 
 function clampPan() {
-  const cont = document.getElementById('image-container');
+  const cont = document.getElementById('stage');
   const w = cont.clientWidth, h = cont.clientHeight;
   const scaledW = w * view.scale, scaledH = h * view.scale;
   const maxX = Math.max(0, (scaledW - w) / 2);
@@ -47,8 +47,12 @@ function clampPan() {
 
 function applyViewport() {
   clampPan();
-  document.getElementById('stage').style.transform =
-    `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
+
+  const target = document.getElementById('stage');
+
+  if (!target) return;
+
+  target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
 }
 
 let classColors = {
@@ -82,8 +86,7 @@ async function loadImageAndAnnotations() {
 
         // Correctly set canvas size after the image is ready
         image.onload = () => {
-            const container = document.getElementById('image-container');
-            // const toKey = s => (s||'').toString().trim().toLowerCase();
+            const container = document.getElementById('stage');
             
             // Set canvas dimensions to match the container
             canvas.width = container.clientWidth;
@@ -104,7 +107,6 @@ async function loadImageAndAnnotations() {
                     w: box.width, 
                     h: box.height,
                     label: box.label, 
-                    // color: box.color || classColors[toKey(box.label)] || currentColor,
                     color: box.color || classColors[(box.label || '').toLowerCase()] || currentColor,
                     source: box.source || 'auto'
                 }));
@@ -197,11 +199,13 @@ canvas.addEventListener('mousemove', (e) => {
 
 // This listener is for highlighting, not drawing
 canvas.addEventListener('mousemove', (e) => {
-    // if (drawing) return;
+    if (panning || drawing) return;
 
     const rect = canvas.getBoundingClientRect();
-    const canvasMouseX = e.clientX - rect.left;
-    const canvasMouseY = e.clientY - rect.top;
+    const scaleX = canvas.width  / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const canvasMouseX = (e.clientX - rect.left) * scaleX;
+    const canvasMouseY = (e.clientY - rect.top)  * scaleY;
 
     let foundIndex = -1;
     // Loop backwards to check boxes on top first
@@ -349,9 +353,10 @@ function zoom(delta){
     const before = view.scale;
     view.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, before * (delta > 0 ? SCALE_STEP : 1/SCALE_STEP)));
     applyViewport();
+    drawAll();
 }
 
-const container = document.getElementById('image-container');
+const container = document.getElementById('stage');
 container.addEventListener('wheel', (e) => {
     if (drawing) return;
     e.preventDefault();
