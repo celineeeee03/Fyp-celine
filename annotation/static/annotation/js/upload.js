@@ -41,6 +41,8 @@ const uploadedArea = document.querySelector(".uploaded_area");
 const activeUploads = new Map();     
 const blobUrlById = new Map();                           
 const ONLY_REDIRECT_WHEN_ALL_DONE = false; 
+const imageFingerprints = new Set(); 
+const hashById = new Map();       
 
 const uploadedIds = []; 
 let lastUploadedId = null;
@@ -51,6 +53,7 @@ function formatFileSize(bytes) {
   if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / 1048576).toFixed(1) + " MB";
 }
+
 function safeName(file) {
   const name = file.name || "unnamed";
   if (name.length <= 24) return name;
@@ -58,10 +61,22 @@ function safeName(file) {
   const ext = dot > -1 ? name.slice(dot) : "";
   return name.slice(0, 18) + "…" + ext;
 }
+
 function rowLabel(percent, error, phase) {
   if (phase) return phase;
   if (error) return "Failed";
   return percent < 100 ? "Uploading" : "Uploaded";
+}
+
+// Take fileId and produce a fixed-size/info via hashing 
+async function fingerprintOf(file) {
+  if (crypto?.subtle) {
+    const buf = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  // fallback — not perfect but ok when WebCrypto is unavailable
+  return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
 // create/update a row in progress_area
@@ -77,6 +92,9 @@ function upsertProgressRow({ fileId, name, percent = 0, size = "", error = false
         <div class="img_details" style="display:flex;justify-content:space-between;gap:.5rem">
           <span class="name"></span>
           <span class="percent"></span>
+          <button type="button" class="btn btn-sm btn-link text-danger p-0 bg-white delete-btn" aria-label="Remove">
+            <i class="bi bi-trash3"></i>
+          </button>
         </div>
         <div class="progress_bar"><div class="progress"></div></div>
         <div class="size" style="margin-top:.25rem;opacity:.8"></div>
@@ -111,6 +129,9 @@ function addUploadedFileRow({ fileId, name, size, imageId, previewUrl = null }) 
         <div style="display:flex;justify-content:space-between;gap:.5rem">
           <span class="name">${name} • Uploaded <i class="bi bi-check-circle"></i></span>
           <span class="size">${size}</span>
+          <button type="button" class="btn btn-sm btn-link text-danger p-0 bg-white delete-btn" aria-label="Remove">
+              <i class="bi bi-trash3"></i>
+          </button>
         </div>
       </div>
     </div>
@@ -124,24 +145,34 @@ function cleanupPreview(fileId){
   if (url) { URL.revokeObjectURL(url); blobUrlById.delete(fileId); }
 }
 
-// queue files and show "Ready" rows
-function queueFiles(files) {
-  Array.from(files).forEach(file => {
-    if (!file.type?.startsWith("image/")) return;
+// queue files and show "Ready" rows, but skip duplicated images before uploading
+async function queueFiles(files) {
+  for (const file of Array.from(files)) {
+    if (!file.type?.startsWith("image/")) continue;
+
+    // compute content fingerprint (hash)
+    const fp = await fingerprintOf(file);
+    if (imageFingerprints.has(fp)) {
+      // simple UX: show a tiny ephemeral notice row (optional)
+      console.warn("Duplicate skipped:", file.name);
+      // if you want a visible UI note, you can insert a small row here.
+      continue;
+    }
+    imageFingerprints.add(fp);
+
     const name = safeName(file);
     const fileId = `${name}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const size = formatFileSize(file.size);
     const previewUrl = URL.createObjectURL(file);
     blobUrlById.set(fileId, previewUrl);
+    hashById.set(fileId, fp);
 
-    // show a row immediately
+    // show a row immediately and auto-start
     upsertProgressRow({ fileId, name, percent: 0, size, phase: "Uploading", previewUrl });
-
-    // auto-start upload
     startUpload({ file, fileId, name, size, previewUrl });
 
     clearBtn.hidden = false;
-  });
+  }
 }
 
 // ---------- browse / drag-drop ----------
@@ -195,6 +226,54 @@ clearBtn.addEventListener("click", (e) => {
   e.preventDefault();
   resetUploader();
 });
+
+// ---------- Click-to-delete ----------
+function handleDeleteClick(e) {
+  const btn = e.target.closest(".delete-btn");
+  if (!btn) return;
+  const row = btn.closest(".row");
+  if (!row) return;
+
+  const fileId = row.getAttribute("data-file-id");
+  const imageId = row.getAttribute("data-image-id"); // only present in uploaded list
+
+  // 1) cancel in-flight upload if any
+  const xhr = activeUploads.get(fileId);
+  if (xhr) {
+    try { xhr.abort(); } catch {}
+    activeUploads.delete(fileId);
+  }
+
+  // 2) revoke preview + remove dedupe fingerprint (so user can re-add same file if they want)
+  cleanupPreview(fileId);
+  const fp = hashById.get(fileId);
+  if (fp) { imageFingerprints.delete(fp); hashById.delete(fileId); }
+
+  // 3) update redirect state if this was an uploaded row
+  if (imageId) {
+    const idx = uploadedIds.indexOf(imageId);
+    if (idx > -1) uploadedIds.splice(idx, 1);
+    if (lastUploadedId === imageId) lastUploadedId = uploadedIds[uploadedIds.length - 1] || null;
+  }
+
+  // 4) remove from UI
+  row.remove();
+
+  // 5) maybe hide buttons again
+  if (uploadedIds.length === 0) {
+    uploadBtn.disabled = true;
+    uploadBtn.hidden = true;
+  }
+  if (activeUploads.size === 0 && !progressArea.querySelector(".row") && !uploadedArea.querySelector(".row")) {
+    clearBtn.hidden = true;
+    uploadBtn.disabled = true;
+    uploadBtn.hidden = true;
+  }
+}
+
+// delegate clicks from both lists
+progressArea.addEventListener("click", handleDeleteClick);
+uploadedArea.addEventListener("click", handleDeleteClick);
 
 // ---------- Helper for one upload ----------
 function startUpload({ file, fileId, name, size, previewUrl }) {
@@ -251,7 +330,6 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
 
   xhr.send(fd);
 }
-
 
 // ---------- submit (XHR with progress; redirect if single) ----------
 form.addEventListener("submit", (e) => {

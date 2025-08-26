@@ -87,7 +87,6 @@ async function loadImageAndAnnotations() {
         // Correctly set canvas size after the image is ready
         image.onload = () => {
             const container = document.getElementById('stage');
-            // const toKey = s => (s||'').toString().trim().toLowerCase();
             
             // Set canvas dimensions to match the container
             canvas.width = container.clientWidth;
@@ -108,7 +107,6 @@ async function loadImageAndAnnotations() {
                     w: box.width, 
                     h: box.height,
                     label: box.label, 
-                    // color: box.color || classColors[toKey(box.label)] || currentColor,
                     color: box.color || classColors[(box.label || '').toLowerCase()] || currentColor,
                     source: box.source || 'auto'
                 }));

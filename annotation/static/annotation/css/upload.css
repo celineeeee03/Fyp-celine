@@ -57,17 +57,6 @@ body {
   transform: scale(0.98);
 }
 
-/* .uploaded-area {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--bs-tertiary-bg);
-  margin-top: .5rem;
-  width: 100%;
-  max-width: 400px;
-} */
-
 .preview {
   width:60px;
   height:60px;
@@ -103,7 +92,6 @@ body {
   min-height: 64px; 
   align-items: center; 
 }
-
 
 .progress_area::-webkit-scrollbar,
 .uploaded_area::-webkit-scrollbar{
