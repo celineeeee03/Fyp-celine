@@ -585,14 +585,31 @@ async function saveAnnotations() {
 
 // Export annotations after saving
 async function exportAnnotations(format) {
-    try {
-        await saveAnnotations();
-        window.location.href = `/export/${format}/zip/`;
-    } catch (err) {
-        alert("Export failed: " + err.message);
-        console.error(err);
-    }
+  try {
+    beginInternalAction();          // <- from session_cleanup.js
+    await saveAnnotations();
+    setExportInProgress(true);
+
+    const url = `/export/${format}/zip/`;
+    const resp = await fetch(url, { credentials: "same-origin" });
+    if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+    const blob = await resp.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${format}_annotations.zip`;
+    document.body.appendChild(a);
+    a.click();
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  } catch (err) {
+    alert("Export failed: " + err.message);
+    console.error(err);
+  } finally {
+    setExportInProgress(false);
+    endInternalActionSoon();
+  }
 }
+
 
 // Helper to get CSRF token (needed if CSRF is active)
 function getCookie(name) {
@@ -625,3 +642,14 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 });
 
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a");
+  if (!a) return;
+  try {
+    const u = new URL(a.href, window.location.origin);
+    if (u.origin === window.location.origin) {
+      beginInternalAction();
+      endInternalActionSoon();
+    }
+  } catch (_) {}
+});

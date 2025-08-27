@@ -268,6 +268,11 @@ class ExportYOLOZipAPIView(APIView):
                     annotations = image.annotations.all()
                     img_w, img_h = image.image.width, image.image.height
 
+                    # get filename without extension from the stored file path
+                    base = os.path.splitext(os.path.basename(image.image.name))[0]
+                    # (optional) normalize spaces
+                    # base = re.sub(r"\s+", "_", base)
+
                     lines = []
                     for ann in annotations:
                         cls_id = get_cls_id_from_annotation(ann)
@@ -275,13 +280,10 @@ class ExportYOLOZipAPIView(APIView):
                         y_center = (ann.y + ann.height / 2) / img_h
                         w_norm = ann.width / img_w
                         h_norm = ann.height / img_h
+                        lines.append(f"{cls_id} {x_center:.6f} {y_center:.6f} {w_norm:.6f} {h_norm:.6f}")
 
-                        lines.append(
-                            f"{cls_id} {x_center:.6f} {y_center:.6f} {w_norm:.6f} {h_norm:.6f}"
-                        )
-
-                    filename = f"{image.id}.txt"
-                    zip_file.writestr(filename, "\n".join(lines) + "\n")
+                    label_filename = f"{base}.txt"              # << match image file name
+                    zip_file.writestr(label_filename, "\n".join(lines) + ("\n" if lines else ""))
 
             buffer.seek(0)
             response = HttpResponse(buffer, content_type="application/zip")
