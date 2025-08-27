@@ -58,6 +58,8 @@
                 <option value="Bus">Bus</option>
                 <option value="Motorcycle">Motorcycle</option>
                 <option value="Truck">Truck</option>
+                <option value="Bicycle">Bicycle</option>
+              
               </select>
             </div>
           </div>
@@ -160,6 +162,10 @@
     </script>
 
     <!-- Load external JS file -->
+    {% load static %}
+    <script src="{% static 'annotation/js/session_cleanup.js' %}"></script>
+
+
     <script src="{% static 'annotation/js/annotation.js' %}"></script>
   </body>
 </html>
