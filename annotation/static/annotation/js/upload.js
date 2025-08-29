@@ -92,9 +92,6 @@ function upsertProgressRow({ fileId, name, percent = 0, size = "", error = false
         <div class="img_details" style="display:flex;justify-content:space-between;gap:.5rem">
           <span class="name"></span>
           <span class="percent"></span>
-          <button type="button" class="btn btn-sm btn-link text-danger p-0 bg-white delete-btn" aria-label="Remove">
-            <i class="bi bi-trash3"></i>
-          </button>
         </div>
         <div class="progress_bar"><div class="progress"></div></div>
         <div class="size" style="margin-top:.25rem;opacity:.8"></div>
@@ -129,8 +126,8 @@ function addUploadedFileRow({ fileId, name, size, imageId, previewUrl = null }) 
         <div style="display:flex;justify-content:space-between;gap:.5rem">
           <span class="name">${name} • Uploaded <i class="bi bi-check-circle"></i></span>
           <span class="size">${size}</span>
-          <button type="button" class="btn btn-sm btn-link text-danger p-0 bg-white delete-btn" aria-label="Remove">
-              <i class="bi bi-trash3"></i>
+          <button type="button" class="btn btn-sm btn-link text-danger p-0 delete-btn" aria-label="Remove">
+              <i class="bi bi-x-square"></i>
           </button>
         </div>
       </div>
