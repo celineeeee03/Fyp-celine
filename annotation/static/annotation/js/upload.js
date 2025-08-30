@@ -124,7 +124,7 @@ function addUploadedFileRow({ fileId, name, size, imageId, previewUrl = null }) 
       <img class="preview" alt="" />
       <div class="img_details" style="flex:1">
         <div style="display:flex;justify-content:space-between;gap:.5rem">
-          <span class="name">${name} • Uploaded <i class="bi bi-check-circle"></i></span>
+          <span class="name">${name} • Uploaded <i class="bi bi-check-circle text-success --bs-success"></i></span>
           <span class="size">${size}</span>
           <button type="button" class="btn btn-sm btn-link text-danger p-0 delete-btn" aria-label="Remove">
               <i class="bi bi-x-square"></i>

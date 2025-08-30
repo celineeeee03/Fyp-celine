@@ -6,13 +6,13 @@ main {
   margin: 0;
   padding: 0;
   background: rgba(var(--inverse-color-rgb), 0.02);
+  overflow: hidden;
 }
 
 /* Return Home Button */
 .buttons {
   position: relative;
   display: flex;
-  padding: 2rem;
 }
 
 .home-btn,
@@ -57,7 +57,6 @@ main {
   margin-bottom: 1rem;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  /* background: linear-gradient(145deg, #f0f0f0, #cacaca); */
   background: #f7f7f8;
   box-shadow: 7px 7px 7px #cbced1, -7px -7px 7px white;
 }
