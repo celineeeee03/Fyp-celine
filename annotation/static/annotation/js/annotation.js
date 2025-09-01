@@ -55,6 +55,56 @@ function applyViewport() {
   target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
 }
 
+// Helper functions to render the thumbnail list 
+function getBatchIds() {
+  try { return JSON.parse(localStorage.getItem('imageSet') || '[]'); }
+  catch { return []; }
+}
+
+function setBatchIds(ids) {
+  localStorage.setItem('imageSet', JSON.stringify(ids));
+}
+
+function thumbUrl(id) {
+  // backend should return a small-sized image; see API below
+  return `/thumb/${id}/`;
+}
+
+function renderImageList() {
+  const container = document.getElementById('image-list');
+  if (!container) return;
+  const ids = getBatchIds();
+  container.innerHTML = '';
+
+  ids.forEach((id) => {
+    const card = document.createElement('button');
+    card.className = 'thumb' + (String(id) === String(window.imageId) ? ' active' : '');
+    card.title = `Image ${id}`;
+    card.addEventListener('click', () => {
+      if (String(id) !== String(window.imageId)) gotoImage(id);
+    });
+
+    const img = document.createElement('img');
+    img.src = thumbUrl(id);
+    img.alt = `Image ${id}`;
+    img.loading = 'lazy';
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'delete-btn';
+    del.innerHTML = '×';
+    del.title = 'Remove from session';
+    del.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      await deleteImageFromSession(id);
+    });
+
+    card.appendChild(img);
+    card.appendChild(del);
+    container.appendChild(card);
+  });
+}
+
 let classColors = {
     'car': '#FF0000',        // red
     'bus': '#0000FF',        // blue
@@ -391,15 +441,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     try { updateCounter(await fetchIndex(window.imageId)); } catch {}
 
+    if (location.pathname !== '/annotate/') {
+    history.replaceState({ imageId: window.imageId }, '', '/annotate/');
+    }
+
+    renderImageList();  
+
     if (nextBtn) nextBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         const meta = await fetchNeighbor('next');
         gotoImage(meta.image_id, meta);
+        renderImageList();  
     });
+
     if (prevBtn) prevBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         const meta = await fetchNeighbor('prev');
         gotoImage(meta.image_id, meta);
+        renderImageList();  
     });
 
     const bboxBtn = document.getElementById('tool-bbox');
@@ -508,6 +567,7 @@ async function gotoImage(newId, navMeta){
     // Load new image and refresh counter
     await loadImageAndAnnotations();
     if (navMeta) updateCounter(navMeta); else updateCounter(await fetchIndex(newId));
+    renderImageList();  
 }
 
 
@@ -653,3 +713,40 @@ document.addEventListener("click", (e) => {
     }
   } catch (_) {}
 });
+
+// Delete image(s) from the image list and db
+async function deleteImageFromSession(id) {
+  if (!confirm('Delete this image from the session (and database)?')) return;
+
+  // 1) Ask the backend to remove the image & its annotations
+  const resp = await fetch(`/images/${id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') }});
+  if (!resp.ok) {
+    alert('Failed to delete image.');
+    return;
+  }
+
+  // 2) Update the batch in localStorage
+  const ids = getBatchIds();
+  const idx = ids.indexOf(id);
+  const nextIds = ids.filter(x => x !== id);
+  setBatchIds(nextIds);
+
+  // 3) If we deleted the current image, navigate to a sensible neighbor
+  if (String(id) === String(window.imageId)) {
+    if (nextIds.length) {
+      // Prefer previous neighbor if possible, else first in list
+      const newIndex = Math.max(0, idx - 1);
+      await gotoImage(nextIds[newIndex]);
+    } else {
+      // No images left — send them to upload page
+      window.location.href = '/upload/';
+      return;
+    }
+  }
+
+  // 4) Refresh UI
+  try { updateCounter(await fetchIndex(window.imageId)); } catch {}
+  renderImageList();
+}
+
+

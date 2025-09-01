@@ -147,8 +147,19 @@
               <div class="info-col">
                 <!-- ======= Classes and Object bar on the right top =======-->
                 <!-- ======= Annotation Info/Image List Right Bottom =======-->
-                <h2 class="text-white align-items-center">Annotation Coordinates</h2>
-                <ul id="shapes"></ul>
+                <h2 class="panel-title text-white align-items-center">Annotation Coordinates</h2>
+                <div class="side-panel">
+                  <section id="coord-panel" class="panel-box">
+                    {% comment %} <ul id="shapes"></ul> {% endcomment %}
+                    <div id="shapes" class="coords-list"></div>
+                  </section>
+                  <section id="thumb-panel" class="panel-box">
+                    <header class="thumbs-header">
+                      <h2 class="panel-title text-white align-items-center">Images in Session</h2>
+                    </header>
+                    <div id="image-list" class="thumbs-grid"></div>
+                  </section>
+                </div>
               </div>
             </div>  
           </div>
@@ -159,6 +170,12 @@
     <!-- Safe rendering of image_id -->
     <script>
       window.imageId = "{{ image_id }}";
+      try {
+        if (!window.imageId || window.imageId === 'None') {
+          const set = JSON.parse(localStorage.getItem('imageSet') || '[]');
+          if (set.length) window.imageId = set[0];      // pick first of current batch
+        }
+      } catch (_) {}
     </script>
 
     <!-- Load external JS file -->

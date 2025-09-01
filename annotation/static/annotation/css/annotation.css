@@ -23,8 +23,8 @@ main {
     backdrop-filter: blur(20px);
     border-bottom: 1px solid #404447;
     box-shadow: 0 6px 12px #1E1E1E,
-                0 2px 1px #707070,
-                inset 0 -1.5px 3.5px 1px rgba(64, 68, 71, .47);
+        0 2px 1px #707070,
+        inset 0 -1.5px 3.5px 1px rgba(64, 68, 71, .47);
 }
 
 .toolbar .tb-item {
@@ -75,9 +75,9 @@ main {
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
     box-shadow: 6px 6px 12px #383838,
-                -6px -6px 12px #282828,
-                -2px -2px 1px #707070,
-                inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
+        -6px -6px 12px #282828,
+        -2px -2px 1px #707070,
+        inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
     top: calc(var(--toolbar-h, 56px) + 1rem);
     height: auto;
     width: auto;
@@ -258,8 +258,10 @@ main {
     display: flex;
     justify-content: center;
     gap: 1rem;
-    flex-grow: 1; /* Allows the row to fill the workspace */
-    align-items: stretch; /* This is the magic property! */
+    flex-grow: 1;
+    /* Allows the row to fill the workspace */
+    align-items: stretch;
+    /* This is the magic property! */
 }
 
 /* RESPONSIVE container for your image and canvas */
@@ -273,9 +275,12 @@ main {
 /* Style the image to fit inside the container */
 #image-container {
     position: relative;
-    width: 100vw; /* Width is 100% of the viewport width */
-    max-width: 1080px; /* But it won't grow larger than 1080px */
-    aspect-ratio: 16 / 9; /* Maintain a 16:9 aspect ratio */
+    width: 100vw;
+    /* Width is 100% of the viewport width */
+    max-width: 1080px;
+    /* But it won't grow larger than 1080px */
+    aspect-ratio: 16 / 9;
+    /* Maintain a 16:9 aspect ratio */
     border: 2px solid #404447;
     display: flex;
     align-items: center;
@@ -285,16 +290,16 @@ main {
     -webkit-backdrop-filter: blur(20px);
     background: linear-gradient(145deg, rgba(33, 37, 41, 0.35), rgba(52, 55, 58, 0.2));
     box-shadow: 2px 2px 4px 1px #707070,
-                rgba(35, 35, 35, 0.55) -8px 8px 22px 12px,
-                rgba(253, 251, 212, 0.8) 2px -2px 8px,
-                rgba(18, 18, 18, 0.25) 2px 2px 7px 8px inset,
-                rgba(32, 32, 32, 0.4) 3px 3px 28px 25px inset,
-                rgba(56, 56, 56, 0.55) 4px 4px 30px 50px inset;
+        rgba(35, 35, 35, 0.55) -8px 8px 22px 12px,
+        rgba(253, 251, 212, 0.8) 2px -2px 8px,
+        rgba(18, 18, 18, 0.25) 2px 2px 7px 8px inset,
+        rgba(32, 32, 32, 0.4) 3px 3px 28px 25px inset,
+        rgba(56, 56, 56, 0.55) 4px 4px 30px 50px inset;
     overflow: hidden;
 }
 
 /* Position the canvas to perfectly overlay the container */
-#stage{
+#stage {
     position: inherit;
     width: 100%;
     max-width: 1080px;
@@ -316,18 +321,51 @@ main {
 /* The right-side column for annotation info */
 .info-col {
     flex-shrink: 0;
-    width: auto;
+    width: 380px;
     border-left: 1px solid #404447;
     padding: 1rem;
     background: rgba(0, 0, 0, 0.65);
     backdrop-filter: blur(20px);
     box-shadow: 6px 6px 12px #383838,
-                2px -2px 1px #707070,
-                inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
+        2px -2px 1px #707070,
+        inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
     -webkit-backdrop-filter: blur(20px);
     border-radius: 8px;
     padding-top: 1rem;
-    /* visibility: hidden; */
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0;
+
+}
+
+.side-panel {
+    display: grid !important;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
+.panel-box {
+    background: #0d0f12;
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, .35);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.coords-list {
+    flex: 1 1 0;
+    overflow: auto;
+    min-height: 0;
+}
+
+#coord-panel,
+#thumb-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0;
 }
 
 .shape-item {
@@ -368,10 +406,11 @@ main {
 }
 
 #shapes {
-    list-style-type: none; /* Removes bullet points */
+    list-style-type: none;
+    /* Removes bullet points */
     padding: 0;
     margin-top: 1rem;
-    max-height: 500px; /* Adjust as needed */
+    max-height: none !important;
     overflow-y: auto;
 }
 
@@ -400,4 +439,84 @@ main {
     /* Optional: blurs the background */
 }
 
-.tb-item.is-disabled, .tb-item:disabled{ opacity:.45; pointer-events:none; }
+.thumbs-header {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.thumbs-grid {
+    /* --thumb-min: 90px; */
+    flex-direction: column !important;
+    /* display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(var(--thumb-min), 1fr)) !important; */
+    overflow: auto;
+}
+
+.thumb {
+    position: relative;
+    aspect-ratio: 1 / 1 !important;
+    width: 90px;
+    height: 90px;
+    border-radius: 10px;
+    overflow: hidden;
+    outline: 1px solid rgba(255, 255, 255, .08);
+    background: #121418;
+    cursor: pointer;
+    transition: outline-color .15s ease, transform .05s ease;
+}
+
+.thumb:hover {
+    outline-color: rgba(255, 255, 255, .25);
+}
+
+.thumb:active {
+    transform: translateY(1px);
+}
+
+.thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.thumb.active {
+    background-color: #dbeafe;
+    box-shadow: 0 0 0 2px rgba(58, 134, 255, .25);
+}
+
+.thumb .delete-btn {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    background: rgba(0, 0, 0, .65);
+    color: #fff;
+    line-height: 22px;
+    font-size: 14px;
+    padding: 0;
+}
+
+.thumb .delete-btn:hover {
+    background: rgba(0, 0, 0, .85);
+}
+
+#image-list.thumbs-grid {
+    display: grid !important;
+    grid-template-columns: 1fr;
+    overflow: auto;
+    min-height: 0;
+    flex: 1 1 0;
+}
+
+.tb-item.is-disabled,
+.tb-item:disabled {
+    opacity: .45;
+    pointer-events: none;
+}
