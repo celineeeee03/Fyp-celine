@@ -32,10 +32,14 @@ function getCSRFToken() {
 const form = document.getElementById("uploadForm");
 const dropArea = document.getElementById("drop-area");
 const fileInput = document.getElementById("fileInput");
-const uploadBtn = document.getElementById("uploadBtn");
+const uploadBtn = document.getElementById("uploadBtn"); 
 const clearBtn = document.getElementById("clearBtn");
 const progressArea = document.querySelector(".progress_area");
 const uploadedArea = document.querySelector(".uploaded_area");
+const postUploadModal = document.getElementById("postUploadModal");
+const OnlyImageBtn = document.getElementById("btnOnlyImage");
+const UploadDatasetBtn = document.getElementById("btnUploadDataset");
+const btnCloseModal = document.getElementById("btnCloseModal");
 
 // state
 const activeUploads = new Map();     
@@ -119,6 +123,7 @@ function addUploadedFileRow({ fileId, name, size, imageId, previewUrl = null }) 
   const row = document.createElement("li");
   row.className = "row";
   row.setAttribute("data-file-id", fileId);
+  row.setAttribute("data-image-id", String(imageId));
   row.innerHTML = `
     <div class="img_content" style="flex:1;display:flex;gap:.75rem;align-items:center">
       <img class="preview" alt="" />
@@ -172,6 +177,23 @@ async function queueFiles(files) {
   }
 }
 
+// open/close the custom modal
+function openPostUploadModal() {
+  // guardrails: only if we have at least one uploaded image
+  if (activeUploads.size > 0 && typeof ONLY_REDIRECT_WHEN_ALL_DONE !== "undefined" && ONLY_REDIRECT_WHEN_ALL_DONE) {
+    alert("Please wait for uploads to finish.");
+    return;
+  }
+  if (!uploadedIds || uploadedIds.length === 0) {
+    alert("No uploaded images yet.");
+    return;
+  }
+  postUploadModal.hidden = false;
+}
+function closePostUploadModal() {
+  postUploadModal.hidden = true;
+}
+
 // ---------- browse / drag-drop ----------
 dropArea.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => {
@@ -215,7 +237,7 @@ function resetUploader() {
 
   // 5) buttons
   uploadBtn.disabled = true;
-  uploadBtn.hidden = true;   // hide if you keep it hidden by default
+  uploadBtn.hidden = true; 
   clearBtn.hidden = true;
 }
 
@@ -232,7 +254,8 @@ function handleDeleteClick(e) {
   if (!row) return;
 
   const fileId = row.getAttribute("data-file-id");
-  const imageId = row.getAttribute("data-image-id"); // only present in uploaded list
+  const imageIdAttr = row.getAttribute("data-image-id");
+  const imageId = imageIdAttr != null ? parseInt(imageIdAttr, 10) : null;
 
   // 1) cancel in-flight upload if any
   const xhr = activeUploads.get(fileId);
@@ -251,10 +274,12 @@ function handleDeleteClick(e) {
     const idx = uploadedIds.indexOf(imageId);
     if (idx > -1) uploadedIds.splice(idx, 1);
     if (lastUploadedId === imageId) lastUploadedId = uploadedIds[uploadedIds.length - 1] || null;
+    localStorage.setItem('imageSet', JSON.stringify(uploadedIds));
   }
 
   // 4) remove from UI
   row.remove();
+  try { fileInput.value = ""; } catch {}
 
   // 5) maybe hide buttons again
   if (uploadedIds.length === 0) {
@@ -272,7 +297,7 @@ function handleDeleteClick(e) {
 progressArea.addEventListener("click", handleDeleteClick);
 uploadedArea.addEventListener("click", handleDeleteClick);
 
-// ---------- Helper for one upload ----------
+// ---------- Helper for upload ----------
 function startUpload({ file, fileId, name, size, previewUrl }) {
   const fd = new FormData();
   fd.append("image", file);                 // Django field name
@@ -305,6 +330,31 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
         // enable the green button
         uploadBtn.hidden = false;
         uploadBtn.disabled = ONLY_REDIRECT_WHEN_ALL_DONE ? activeUploads.size > 0 : false;
+
+        uploadBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          openPostUploadModal();
+        });
+
+        // Modal actions
+        btnOnlyImage.addEventListener("click", () => {
+          // choose where to go: latest uploaded if multiple, else the single one
+          const targetId = (typeof lastUploadedId !== "undefined" && lastUploadedId) 
+                          ? lastUploadedId 
+                          : uploadedIds[0];
+          if (!targetId) { alert("No uploaded images yet."); return; }
+          window.location.href = `/annotate/${targetId}/`;
+        });
+
+        btnCloseModal.addEventListener("click", closePostUploadModal);
+
+        // close by clicking the overlay or pressing ESC
+        postUploadModal.addEventListener("click", (e) => {
+          if (e.target === postUploadModal) closePostUploadModal();
+        });
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && !postUploadModal.hidden) closePostUploadModal();
+        });
 
         // persist the current batch for the annotate page
         localStorage.setItem('imageSet', JSON.stringify(uploadedIds));
@@ -341,5 +391,6 @@ form.addEventListener("submit", (e) => {
     alert("No uploaded images yet.");
     return;
   }
-  window.location.href = `/annotate/${targetId}/`;
+  // **CHANGE**: Instead of redirecting, just show the modal.
+  postUploadModal.hidden = false;
 });
