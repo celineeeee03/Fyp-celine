@@ -118,7 +118,7 @@ class AutoAnnotateAPIView(APIView):
             tmp.write(uploaded_image.image.read())
             tmp_path = tmp.name
 
-        model = YOLO("yolov8m.pt")
+        model = YOLO("best.pt")
         results = model.predict(
             source=tmp_path,
             conf=0.5,   # higher confidence → fewer low-quality boxes
