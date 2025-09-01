@@ -29,54 +29,80 @@
 
 
   <body>
+
+        <div id="loader-overlay">
+        <div class="loader-content">
+            <h2>Working on it...</h2>
+        </div>
+    </div>
+
     <!-- ======= Site Wrap =======-->
     <div class="site-wrap">
       <!-- ======= Top Nav Bar =======-->
-      <nav class="navbar bg-dark border-bottom py-1 toolbar">
+      <nav class="navbar py-1 toolbar">
         <div class="container-fluid position-relative">
           <div class="d-flex align-items-center gap-2">
             <a class="navbar-brand text-white" href="{% url 'home' %}">AutoTate</a>
-            <button id="undo-btn" class="tb-item text-white bg-dark"><i class="bi bi-arrow-counterclockwise text-white bg-dark"></i><small>Undo</small></button>
-            <button id="redo-btn" class="tb-item text-white bg-dark"><i class="bi bi-arrow-clockwise text-white bg-dark"></i><small>Redo</small></button>
-            <button id="reset-btn" class="tb-item text-white bg-dark"><i class="bi bi-arrow-repeat text-white bg-dark"></i><small>Reset</small></button>
+            <button id="undo-btn" class="tb-item text-white"><i class="bi bi-arrow-counterclockwise text-white"></i><small>Undo</small></button>
+            <button id="redo-btn" class="tb-item text-white"><i class="bi bi-arrow-clockwise text-white"></i><small>Redo</small></button>
+            <button id="reset-btn" class="tb-item text-white"><i class="bi bi-arrow-repeat text-white"></i><small>Reset</small></button>
             <input type="file" id="image-upload" hidden>
-            <button id="auto-annotate-btn" class="tb-item text-white bg-dark" id="annotate-btn">
+            <button id="auto-annotate-btn" class="tb-item text-white" id="annotate-btn">
               <span class="status-dot"></span>
               <small>Auto-<br>Annotate</small>
             </button>
-            <div id="vehicle-class-container" class="text-white bg-dark">
+            <div id="vehicle-class-container" class="text-white">
               <label for="vehicle-class"><small>Vehicle Class:</small></label>
               <select id="vehicle-class">
                 <option value="Car">Car</option>
                 <option value="Bus">Bus</option>
                 <option value="Motorcycle">Motorcycle</option>
+                <option value="Truck">Truck</option>
+                <option value="Bicycle">Bicycle</option>
+              
               </select>
             </div>
           </div>
 
-          {% comment %} <div class="d-flex justify-content-center align-items-center gap-2 ms-auto">
-            <div id="vehicle-class-container" class="text-white bg-dark">
-              <label for="vehicle-class">Select a vehicle class for manual annotation :</label>
-              <select id="vehicle-class">
-                <option value="Car">Car</option>
-                <option value="Bus">Bus</option>
-                <option value="Motorcycle">Motorcycle</option>
-              </select>
-            </div>
-          </div> {% endcomment %}
-
           <div class="d-flex align-items-center gap-2 ms-auto">
-            {% comment %} <button class="tb-item text-white bg-dark"><i class="bi bi-arrows-fullscreen text-white bg-dark"></i><small>Fullscreen</small></button> {% endcomment %}
-            <div class="dropdown">
-                <button class="tb-item text-white bg-dark dropdown-toggle" type="button" id="exportDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                  <i class="bi bi-box-arrow-up text-white"></i> <small>Export</small>
-                </button>
-                <ul class="dropdown-menu" aria-labelledby="exportDropdown">
-                  <li><a class="dropdown-item" href="#" id="export-yolo">Export as YOLO</a></li>
-                  <li><a class="dropdown-item" href="#" id="export-coco">Export as COCO</a></li>
-                </ul>
-              </div>
-            <button class="tb-item text-white bg-dark"><i class="bi bi-info-circle text-white bg-dark"></i><small>Report</small></button>
+            <button id="prev-img" class="tb-item text-white">
+              <i class="bi bi-chevron-left"></i><small>Prev</small>
+            </button>
+            <span id="image-counter" class="tb-item text-white" style="opacity:.8">
+              <small>— / —</small>
+            </span>
+            <button id="next-img" class="tb-item text-white">
+              <i class="bi bi-chevron-right"></i><small>Next</small>
+            </button>
+            <div class="dropstart me-1 shadow-lg">
+              <button class="tb-item text-white" type="button" id="exportDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-box-arrow-up text-white"></i> <small>Export</small>
+              </button>
+              <ul class="dropdown-menu p-2" aria-labelledby="exportDropdown">
+                <h6 class="fw-bolder pl-2 pt-1">Export as:</h6>
+                <li><a class="dropdown-item" href="#" id="export-yolo-zip"><small>YOLO</small></a></li>
+                <li><a class="dropdown-item" href="#" id="export-coco-zip"><small>COCO</small></a></li>
+              </ul>
+            </div>
+            <div class="dropstart me-1 shadow-lg">
+              <button class="tb-item text-white" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-auto-close="outside">
+                <i class="bi bi-info-circle text-white"></i><small>Report</small>
+              </button>
+              <form class="dropdown-menu p-4" id="report-form">
+                <div class="mb-3">
+                  <h3 class="fw-bolder mb-0">Report Issue</h3>
+                </div>
+                <div class="mb-3">
+                  <label for="report-subject" class="form-label">Subject</label>
+                  <input type="text" class="form-control" id="report-subject" placeholder="Subject" required="">
+                </div>
+                <div class="mb-3">
+                  <label for="report-desc" class="form-label">Description</label>
+                  <textarea class="form-control" id="report-desc"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Submit</button>
+              </form>
+            </div>
           </div>
         </div>
       </nav> <!-- ======= End of Top Nav Bar =======-->
@@ -84,44 +110,58 @@
       <main>
         <!-- ======= Canvas =======-->
         <div class="container-fluid position-relative p-3 workspace">
-          <div class="row justify-content-md-center">
-            <!-- ======= Floating side nav bar on the left =======-->
-            <nav class="col-auto d-md-block sidebar">
-              <div class="sidebar-sticky bg-dark">
-                <ul class="side-menu flex-column list-unstyled m-0 p-0">
-                  <li class="nav-item">
-                    <a class="nav-link text-white"><i class="bi bi-cursor"></i><span>Cursor</span></a>
-                  </li>
-                  <li class="nav-item">
-                    <a class="nav-link text-white"><i class="bi bi-arrows-move"></i></i><span>Move</span></a> 
-                  </li>
-                  <li class="nav-item">
-                    <a class="nav-link text-white"><i class="bi bi-bounding-box"></i><span>Bounding Box</span></a> 
-                  </li>
-                  <li class="nav-item">
-                    <a class="nav-link text-white"><i class="bi bi-zoom-in"></i><span>Zoom In</span></a> 
-                  </li>
-                  <li class="nav-item">
-                    <a class="nav-link text-white"><i class="bi bi-zoom-out"></i><span>Zoom Out</span></a> 
-                  </li>
-                </ul>
-              </div>
-            </nav>
-
-            <!-- ======= Image Placeholder in Center=======-->
+          <div class="row justify-content-md-center"> 
             <div class="canvas-col">
-              <div id="image-container" class="col-md-auto" >
-                <img id="image-to-annotate" />
-                <canvas id="canvas"></canvas>
-              </div>
-            </div>
+              <!-- ======= Floating side nav bar on the left =======-->
+              <nav class="col-auto d-md-block sidebar">
+                <div class="sidebar-sticky">
+                  <ul class="side-menu flex-column list-unstyled m-0 p-0">
+                    <li class="nav-item">
+                      <a id="tool-cursor" class="nav-link text-white tool-btn" href="#"><i class="bi bi-cursor"></i><span>Cursor</span></a>
+                    </li>
+                    <li class="nav-item">
+                      <a id="tool-pan" class="nav-link text-white tool-btn" href="#"><i class="bi bi-arrows-move"></i></i><span>Move</span></a> 
+                    </li>
+                    <li class="nav-item">
+                      <a id="tool-bbox" class="nav-link text-white tool-btn" href="#"><i class="bi bi-bounding-box"></i><span>Bounding Box</span></a> 
+                    </li>
+                    <li class="nav-item">
+                      <a id="tool-zoom-in" class="nav-link text-white tool-btn" href="#"><i class="bi bi-zoom-in"></i><span>Zoom In</span></a> 
+                    </li>
+                    <li class="nav-item">
+                      <a id="tool-zoom-out" class="nav-link text-white tool-btn" href="#"><i class="bi bi-zoom-out"></i><span>Zoom Out</span></a> 
+                    </li>
+                  </ul>
+                </div>
+              </nav>
 
-            <div class="info-col">
-              <!-- ======= Classes and Object bar on the rightn top =======-->
-              <!-- ======= Annotation Info Right Bottom =======-->
-              <h2>Annotation Coordinates</h2>
-              <ul id="shapes" style="max-height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px;"></ul>
-            </div>
+              <!-- ======= Image Placeholder in Center=======-->
+              <div id="image-container" class="col-md-auto">
+                <div id="stage">
+                    <img id="image-to-annotate" draggable="false"/>
+                    <canvas id="canvas"></canvas>
+                </div>
+              </div>
+
+              <!-- ======= On the Right =======-->
+              <div class="info-col">
+                <!-- ======= Classes and Object bar on the right top =======-->
+                <!-- ======= Annotation Info/Image List Right Bottom =======-->
+                <h2 class="panel-title text-white align-items-center">Annotation Coordinates</h2>
+                <div class="side-panel">
+                  <section id="coord-panel" class="panel-box">
+                    {% comment %} <ul id="shapes"></ul> {% endcomment %}
+                    <div id="shapes" class="coords-list"></div>
+                  </section>
+                  <section id="thumb-panel" class="panel-box">
+                    <header class="thumbs-header">
+                      <h2 class="panel-title text-white align-items-center">Images in Session</h2>
+                    </header>
+                    <div id="image-list" class="thumbs-grid"></div>
+                  </section>
+                </div>
+              </div>
+            </div>  
           </div>
         </div>
       </main> <!-- ======= End of Main =======-->
@@ -130,9 +170,19 @@
     <!-- Safe rendering of image_id -->
     <script>
       window.imageId = "{{ image_id }}";
+      try {
+        if (!window.imageId || window.imageId === 'None') {
+          const set = JSON.parse(localStorage.getItem('imageSet') || '[]');
+          if (set.length) window.imageId = set[0];      // pick first of current batch
+        }
+      } catch (_) {}
     </script>
 
     <!-- Load external JS file -->
+    {% load static %}
+    <script src="{% static 'annotation/js/session_cleanup.js' %}"></script>
+
+
     <script src="{% static 'annotation/js/annotation.js' %}"></script>
   </body>
 </html>

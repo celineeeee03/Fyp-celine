@@ -10,15 +10,23 @@ urlpatterns = [
     # Frontend pages
     path('', views.home, name='home'),
     path('upload/', views.upload_page, name='upload_page'),
+    path('annotate/', views.annotate_blank, name='annotate_blank'), 
     path('annotate/<int:image_id>/', views.annotate_image, name='annotate_image'),
 
     # API endpoints
     path('upload-image/', UploadImageView.as_view(), name='upload-image'),
+    path("image-index/<int:image_id>/", ImageIndexAPIView.as_view()),
+    path("image-nav/<int:image_id>/<str:direction>/", ImageNavAPIView.as_view()),
     path('save-annotations/', SaveAnnotationAPIView.as_view(), name='save-annotations'),  # unified save
     path('get-annotations/<int:image_id>/', GetAnnotationsAPIView.as_view(), name='get_annotations'),
+    path('thumb/<int:image_id>/', views.image_thumb, name='image_thumb'),
+    path('images/<int:image_id>/delete/', views.delete_image, name='delete_image'),
     path('auto-annotate/', AutoAnnotateAPIView.as_view(), name='auto-annotate'),  # will now call save-annotations inside
-    path('export/yolo/<int:image_id>/', ExportYOLOAPIView.as_view(), name='export-yolo'),
-    path('export/coco/<int:image_id>/', ExportCOCOAPIView.as_view(), name='export-coco'),
+    path('auto-annotate/<int:image_id>/', AutoAnnotateAPIView.as_view(), name='auto-annotate-existing'),
+    path("export/yolo/zip/", ExportYOLOZipAPIView.as_view(), name="export-yolo-zip"),
+    path("export/coco/zip/", ExportCOCOZipAPIView.as_view(), name="export-coco-zip"),
+    path("cleanup-session/", CleanupSessionAPIView.as_view(), name="cleanup-session"),
+
 ]
 
 

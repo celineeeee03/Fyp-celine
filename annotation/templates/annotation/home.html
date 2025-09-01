@@ -76,15 +76,15 @@ License: https://freebootstrap.net/license
                 <!-- h5#fbs__net-navbarsLabel.offcanvas-title Vertex-->
                 
                 <!-- If you plan to use an image logo, uncomment this if it is commented-->
-                <a class="logo-link" id="fbs__net-navbarsLabel" href="#">
+                {% comment %} <a class="logo-link" id="fbs__net-navbarsLabel" href="#"> {% endcomment %}
                   
                   
-                  <!-- logo dark--><img class="logo dark img-fluid" src="{% static 'annotation/assets/images/logo-dark.svg' %}" alt="FreeBootstrap.net image placeholder"> 
+                  {% comment %} <!-- logo dark--><img class="logo dark img-fluid" src="{% static 'annotation/assets/images/logo-dark.svg' %}" alt="FreeBootstrap.net image placeholder"> 
                   
-                  <!-- logo light--><img class="logo light img-fluid" src="{% static 'annotation/assets/images/logo-light.svg' %}" alt="FreeBootstrap.net image placeholder"></a>
+                  <!-- logo light--><img class="logo light img-fluid" src="{% static 'annotation/assets/images/logo-light.svg' %}" alt="FreeBootstrap.net image placeholder"></a> {% endcomment %}
                 
               </div>
-              <button class="btn-close btn-close-black" type="button" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+              <button class="btn-close btn" type="button" data-bs-dismiss="offcanvas" aria-label="Close"></button>
             </div>
             
             <div class="offcanvas-body align-items-lg-center">
@@ -94,6 +94,7 @@ License: https://freebootstrap.net/license
                 <li class="nav-item"><a class="nav-link scroll-link active" aria-current="page" href="#home">Home</a></li>
                 <li class="nav-item"><a class="nav-link scroll-link" href="#services">Features</a></li>
                 <li class="nav-item"><a class="nav-link scroll-link" href="#how-it-works">How It Works</a></li>
+                <li class="nav-item"><a class="nav-link scroll-link" href="#faq">FAQ</a></li>
                 <li class="nav-item"><a class="nav-link scroll-link" href="#contact">Contact Us</a></li>
               </ul>
               
@@ -420,7 +421,7 @@ License: https://freebootstrap.net/license
         <!-- End Contact-->
         
         <!-- ======= Footer =======-->
-        <footer class="footer pt-5 pb-5">
+        <footer class="footer pb-1">
           <div class="container">
             <div class="row credits pt-3">
               <div class="col-xl-8 text-center text-xl-start mb-3 mb-xl-0">
