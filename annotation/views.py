@@ -367,9 +367,13 @@ class CleanupSessionAPIView(APIView):
         shutil.rmtree(session_dir, ignore_errors=True)
         return Response({"status": "ok"})
 
+#-----Make sure URL has no ids-----
+def annotate_blank(request):
+    # No ID in the URL; the client will pick one (see template JS below)
+    return render(request, 'annotation/annotate.html', {'image_id': ''})
 
-
-
+def annotate_image(request, image_id):
+    return render(request, 'annotation/annotate.html', {'image_id': image_id})
 
 
 

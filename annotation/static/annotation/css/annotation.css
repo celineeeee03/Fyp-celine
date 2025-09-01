@@ -400,4 +400,7 @@ main {
     /* Optional: blurs the background */
 }
 
-.tb-item.is-disabled, .tb-item:disabled{ opacity:.45; pointer-events:none; }
+.tb-item.is-disabled, 
+.tb-item:disabled{ 
+    opacity:.45; 
+    pointer-events:none; }

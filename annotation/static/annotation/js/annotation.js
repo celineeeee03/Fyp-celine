@@ -391,6 +391,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     try { updateCounter(await fetchIndex(window.imageId)); } catch {}
 
+    if (location.pathname !== '/annotate/') {
+    history.replaceState({ imageId: window.imageId }, '', '/annotate/');
+    }
+
     if (nextBtn) nextBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         const meta = await fetchNeighbor('next');

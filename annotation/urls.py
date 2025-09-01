@@ -10,6 +10,7 @@ urlpatterns = [
     # Frontend pages
     path('', views.home, name='home'),
     path('upload/', views.upload_page, name='upload_page'),
+    path('annotate/', views.annotate_blank, name='annotate_blank'), 
     path('annotate/<int:image_id>/', views.annotate_image, name='annotate_image'),
 
     # API endpoints

@@ -159,6 +159,12 @@
     <!-- Safe rendering of image_id -->
     <script>
       window.imageId = "{{ image_id }}";
+      try {
+        if (!window.imageId || window.imageId === 'None') {
+          const set = JSON.parse(localStorage.getItem('imageSet') || '[]');
+          if (set.length) window.imageId = set[0];      // pick first of current batch
+        }
+      } catch (_) {}
     </script>
 
     <!-- Load external JS file -->
