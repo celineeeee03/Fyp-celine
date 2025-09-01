@@ -18,6 +18,8 @@ import io
 from django.conf import settings
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
+from django.http import FileResponse, Http404
+import mimetypes
 
 CLASSES = ["car", "bus", "motorcycle", "truck"]
 CLASS_TO_ID = {name: i for i, name in enumerate(CLASSES)}
@@ -108,6 +110,7 @@ class ImageNavAPIView(APIView):
 
         new_id = int(ids[i])
         return Response({"image_id": new_id, "index": i + 1, "total": total})
+
 
 #----------------Annotation----------------------------------#
 class SaveAnnotationAPIView(APIView):
@@ -375,6 +378,31 @@ def annotate_blank(request):
 def annotate_image(request, image_id):
     return render(request, 'annotation/annotate.html', {'image_id': image_id})
 
+#-----Image List-----
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404
+from .models import UploadedImage, Annotation
+
+def image_thumb(request, image_id):
+  """
+  Return a thumbnail (or the original if you prefer).
+  For now, stream the original file; you can swap in a real thumbnail later.
+  """
+  obj = get_object_or_404(UploadedImage, id=image_id)
+  if not obj.image:
+      raise Http404()
+  ctype, _ = mimetypes.guess_type(obj.image.name)
+  return FileResponse(obj.image.open('rb'), content_type=ctype or 'image/jpeg')
+
+@csrf_exempt 
+def delete_image(request, image_id):
+  if request.method != 'POST':
+    return JsonResponse({'error': 'POST required'}, status=405)
+  obj = get_object_or_404(UploadedImage, id=image_id)
+  # remove annotations first (if FK CASCADE already handles this, you can skip)
+  Annotation.objects.filter(image=obj).delete()
+  obj.delete()
+  return JsonResponse({'ok': True})
 
 
 

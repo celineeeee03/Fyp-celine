@@ -19,6 +19,8 @@ urlpatterns = [
     path("image-nav/<int:image_id>/<str:direction>/", ImageNavAPIView.as_view()),
     path('save-annotations/', SaveAnnotationAPIView.as_view(), name='save-annotations'),  # unified save
     path('get-annotations/<int:image_id>/', GetAnnotationsAPIView.as_view(), name='get_annotations'),
+    path('thumb/<int:image_id>/', views.image_thumb, name='image_thumb'),
+    path('images/<int:image_id>/delete/', views.delete_image, name='delete_image'),
     path('auto-annotate/', AutoAnnotateAPIView.as_view(), name='auto-annotate'),  # will now call save-annotations inside
     path('auto-annotate/<int:image_id>/', AutoAnnotateAPIView.as_view(), name='auto-annotate-existing'),
     path("export/yolo/zip/", ExportYOLOZipAPIView.as_view(), name="export-yolo-zip"),
