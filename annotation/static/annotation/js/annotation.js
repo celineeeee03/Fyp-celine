@@ -711,21 +711,17 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
     const loader = document.getElementById('loader-overlay');
     try {
         loader.style.display = 'flex';
-        
-        // 1. Get the new annotations using our modified function
+
         const newAnnotations = await autoAnnotate(window.imageId);
 
-        // 2. Add them to the current shapes on the screen
         shapes = shapes.concat(newAnnotations.map(box => ({
             x: box.x, y: box.y, w: box.width, h: box.height,
             label: box.label, color: box.color, source: "auto"
         })));
         
-        // 3. Update the UI
         drawAll();
         updateShapeList();
         
-        // 4. Save all annotations (including the new ones) for the current image
         await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas());
 
     } catch (error) {
