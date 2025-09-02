@@ -83,6 +83,7 @@ async function fingerprintOf(file) {
   return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
+// ---------- Progress area ----------
 // create/update a row in progress_area
 function upsertProgressRow({ fileId, name, percent = 0, size = "", error = false, phase = null, previewUrl = null }) {
   let row = progressArea.querySelector(`.row[data-file-id="${fileId}"]`);
@@ -177,6 +178,7 @@ async function queueFiles(files) {
   }
 }
 
+// ---------- Pop up Modal ----------
 // open/close the custom modal
 function openPostUploadModal() {
   // guardrails: only if we have at least one uploaded image
@@ -193,6 +195,27 @@ function openPostUploadModal() {
 function closePostUploadModal() {
   postUploadModal.hidden = true;
 }
+
+// One-time bindings
+uploadBtn.addEventListener("click", (e) => {
+  e.preventDefault();
+  openPostUploadModal();
+});
+
+btnOnlyImage.addEventListener("click", () => {
+  const targetId = lastUploadedId || uploadedIds[0];
+  if (!targetId) { alert("No uploaded images yet."); return; }
+  window.location.href = `/annotate/${targetId}/`;
+});
+
+btnCloseModal.addEventListener("click", () => { postUploadModal.hidden = true; });
+
+postUploadModal.addEventListener("click", (e) => {
+  if (e.target === postUploadModal) postUploadModal.hidden = true;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !postUploadModal.hidden) postUploadModal.hidden = true;
+});
 
 // ---------- browse / drag-drop ----------
 dropArea.addEventListener("click", () => fileInput.click());
@@ -270,7 +293,7 @@ function handleDeleteClick(e) {
   if (fp) { imageFingerprints.delete(fp); hashById.delete(fileId); }
 
   // 3) update redirect state if this was an uploaded row
-  if (imageId) {
+  if (imageId != null && !Number.isNaN(imageId)) {
     const idx = uploadedIds.indexOf(imageId);
     if (idx > -1) uploadedIds.splice(idx, 1);
     if (lastUploadedId === imageId) lastUploadedId = uploadedIds[uploadedIds.length - 1] || null;
@@ -300,10 +323,10 @@ uploadedArea.addEventListener("click", handleDeleteClick);
 // ---------- Helper for upload ----------
 function startUpload({ file, fileId, name, size, previewUrl }) {
   const fd = new FormData();
-  fd.append("image", file);                 // Django field name
+  fd.append("image", file);                 
 
   const xhr = new XMLHttpRequest();
-  xhr.open("POST", "/upload-image/");       // Django endpoint
+  xhr.open("POST", "/upload-image/"); 
   xhr.setRequestHeader("X-CSRFToken", getCSRFToken());
 
   activeUploads.set(fileId, xhr);
@@ -331,35 +354,12 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
         uploadBtn.hidden = false;
         uploadBtn.disabled = ONLY_REDIRECT_WHEN_ALL_DONE ? activeUploads.size > 0 : false;
 
-        uploadBtn.addEventListener("click", (e) => {
-          e.preventDefault();
-          openPostUploadModal();
-        });
-
-        // Modal actions
-        btnOnlyImage.addEventListener("click", () => {
-          // choose where to go: latest uploaded if multiple, else the single one
-          const targetId = (typeof lastUploadedId !== "undefined" && lastUploadedId) 
-                          ? lastUploadedId 
-                          : uploadedIds[0];
-          if (!targetId) { alert("No uploaded images yet."); return; }
-          window.location.href = `/annotate/${targetId}/`;
-        });
-
-        btnCloseModal.addEventListener("click", closePostUploadModal);
-
-        // close by clicking the overlay or pressing ESC
-        postUploadModal.addEventListener("click", (e) => {
-          if (e.target === postUploadModal) closePostUploadModal();
-        });
-        document.addEventListener("keydown", (e) => {
-          if (e.key === "Escape" && !postUploadModal.hidden) closePostUploadModal();
-        });
-
         // persist the current batch for the annotate page
         localStorage.setItem('imageSet', JSON.stringify(uploadedIds));
       } else {
         upsertProgressRow({ fileId, name, percent: 0, size, error: true, previewUrl });
+        imageFingerprints.delete(hashById.get(fileId));
+        hashById.delete(fileId);
         alert(res.message || "Upload failed.");
       }
     } catch {
@@ -371,6 +371,8 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
   xhr.onerror = () => {
     activeUploads.delete(fileId);
     upsertProgressRow({ fileId, name, percent: 0, size, error: true, previewUrl });
+    imageFingerprints.delete(hashById.get(fileId));
+    hashById.delete(fileId);
     cleanupPreview(fileId);
     alert("Network error while uploading.");
   };
@@ -378,19 +380,19 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
   xhr.send(fd);
 }
 
-// ---------- submit (XHR with progress; redirect if single) ----------
-form.addEventListener("submit", (e) => {
-  e.preventDefault();
+// ---------- submit (XHR with progress) ---------- Removed 
+// form.addEventListener("submit", (e) => {
+//   e.preventDefault();
 
-  if (ONLY_REDIRECT_WHEN_ALL_DONE && activeUploads.size > 0) {
-    alert("Please wait for uploads to finish.");
-    return;
-  }
-  const targetId = uploadedIds.length === 1 ? uploadedIds[0] : lastUploadedId;
-  if (!targetId) {
-    alert("No uploaded images yet.");
-    return;
-  }
-  // **CHANGE**: Instead of redirecting, just show the modal.
-  postUploadModal.hidden = false;
-});
+//   if (ONLY_REDIRECT_WHEN_ALL_DONE && activeUploads.size > 0) {
+//     alert("Please wait for uploads to finish.");
+//     return;
+//   }
+//   const targetId = uploadedIds.length === 1 ? uploadedIds[0] : lastUploadedId;
+//   if (!targetId) {
+//     alert("No uploaded images yet.");
+//     return;
+//   }
+//   // **CHANGE**: Instead of redirecting, just show the modal.
+//   postUploadModal.hidden = false;
+// });
