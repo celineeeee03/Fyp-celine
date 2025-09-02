@@ -768,13 +768,17 @@ async function saveAnnotations(imageId, annotations) {
 
 async function exportAnnotations(format) {
   try {
-    beginInternalAction();          // <- from session_cleanup.js
-    await saveAnnotations();
+    beginInternalAction();
+    
+    const annotationsToSave = getAllAnnotationsFromCanvas();
+    await saveAnnotations(window.imageId, annotationsToSave);
+    
     setExportInProgress(true);
 
     const url = `/export/${format}/zip/`;
     const resp = await fetch(url, { credentials: "same-origin" });
     if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+    
     const blob = await resp.blob();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
