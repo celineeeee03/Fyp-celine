@@ -30,11 +30,14 @@
 
   <body>
 
-        <div id="loader-overlay">
-        <div class="loader-content">
-            <h2>Working on it...</h2>
-        </div>
-    </div>
+  <div id="loader-overlay">
+      <div class="loader-content">
+          <h2 id="loader-text">Working on it...</h2>
+          <div class="progress" style="width: 80%; display: none;" id="progress-container">
+              <div id="progress-bar" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+          </div>
+      </div>
+  </div>
 
     <!-- ======= Site Wrap =======-->
     <div class="site-wrap">
@@ -47,10 +50,16 @@
             <button id="redo-btn" class="tb-item text-white"><i class="bi bi-arrow-clockwise text-white"></i><small>Redo</small></button>
             <button id="reset-btn" class="tb-item text-white"><i class="bi bi-arrow-repeat text-white"></i><small>Reset</small></button>
             <input type="file" id="image-upload" hidden>
-            <button id="auto-annotate-btn" class="tb-item text-white" id="annotate-btn">
-              <span class="status-dot"></span>
-              <small>Auto-<br>Annotate</small>
+            <div class="dropstart">
+              <button class="tb-item text-white" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <span class="status-dot"></span>
+                <small>Auto-<br>Annotate</small>
             </button>
+            <ul class="dropdown-menu p-2">
+              <li><a class="dropdown-item" href="#" id="auto-annotate-btn"><small>Annotate This Image</small></a></li>
+              <li><a class="dropdown-item" href="#" id="auto-annotate-all-btn"><small>Annotate All Images</small></a></li>
+            </ul>
+          </div>
             <div id="vehicle-class-container" class="text-white">
               <label for="vehicle-class"><small>Vehicle Class:</small></label>
               <select id="vehicle-class">
