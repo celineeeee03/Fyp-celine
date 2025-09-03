@@ -191,7 +191,7 @@ class AutoAnnotateAPIView(APIView):
                 return Response({"error": "No image file provided."}, status=status.HTTP_400_BAD_REQUEST)
             uploaded_image = UploadedImage.objects.create(image=image_file)
 
-        # --- The rest of the logic remains the same ---
+       
 
         # Run YOLO detection
         # Use the image content directly from the model instance to avoid re-reading
