@@ -30,13 +30,6 @@ window.endInternalActionSoon = function() { setTimeout(() => { allowCleanup = tr
 window.setExportInProgress = function (v) { exportInProgress = !!v; };
 
 // Fire on closes/backgrounding
-window.addEventListener("pagehide", sendCleanupOnce);
-window.addEventListener("beforeunload", sendCleanupOnce);
-// Extra: on some browsers tabs are frozen instead of unloaded
-window.addEventListener("freeze", sendCleanupOnce);
-// Safety net for mobile/app kills: if hidden for a bit, cleanup
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") {
-    setTimeout(sendCleanupOnce, 15000);
-  }
-});
+window.addEventListener("pagehide", sendCleanupOnce); //navigate away from tab
+window.addEventListener("beforeunload", sendCleanupOnce); //reloads the page 
+
