@@ -19,6 +19,8 @@ let currentTool = 'cursor';
 let view = { scale: 1, panX: 0, panY: 0 };
 const MIN_SCALE = 1, MAX_SCALE = 6, SCALE_STEP = 1.25;
 
+
+// -----Helpers to set up tools on the sidebar-----
 function setTool(tool) {
   // toggle: clicking the active tool returns to 'cursor'
   currentTool = (currentTool === tool) ? 'cursor' : tool;
@@ -45,6 +47,8 @@ function clampPan() {
   view.panY = Math.max(-maxY, Math.min(maxY, view.panY));
 }
 
+
+// -----Helper for canvas display-----
 function applyViewport() {
   clampPan();
 
@@ -55,7 +59,7 @@ function applyViewport() {
   target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
 }
 
-// Helper functions to render the thumbnail list 
+// -----Helper functions to render the thumbnail list-----
 function getBatchIds() {
   try { return JSON.parse(localStorage.getItem('imageSet') || '[]'); }
   catch { return []; }
@@ -105,14 +109,13 @@ function renderImageList() {
   });
 }
 
+// ----- Bounding box color setting-----
 let classColors = {
     'car': '#FF0000',        // red
     'bus': '#0000FF',        // blue
     'motorcycle': '#FFA500',  // orange
     'truck': '#00FF00'       // green
 };
-
-// const imageId = window.imageId;
 
 const colorPicker = document.getElementById('color-picker');
 let currentColor = colorPicker ? colorPicker.value : '#FF0000';
@@ -123,7 +126,7 @@ if (colorPicker) {
     });
 }
 
-// Load image and annotations from backend
+// -----Load image and annotations from backend-----
 async function loadImageAndAnnotations() {
     try {
         const response = await fetch(`/get-annotations/${window.imageId}/`);
@@ -175,7 +178,7 @@ async function loadImageAndAnnotations() {
     }
 }
 
-// Mouse Events for Manual Bounding Box Drawing and Related Features
+// -----Mouse Events for Manual Bounding Box Drawing and Related Features-----
 canvas.addEventListener('mousedown', (e) => {
 
     // Handle PAN (move icon)
@@ -353,7 +356,7 @@ canvas.addEventListener('click', async (e) => {
     }
 });
 
-// Draw all boxes
+// -----Draw all bounding boxes-----
 function drawAll() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     shapes.forEach((shape, index) => {
@@ -396,7 +399,7 @@ function drawAll() {
     });
 }
 
-// Update list below canvas (optional)
+// ------Summary list for annotation coordinates (optional)------
 function updateShapeList() {
     const list = document.getElementById('shapes');
     if (!list) return;
@@ -432,7 +435,7 @@ function updateShapeList() {
     });
 }
 
-// Undo/Redo/Reset/... functionalities
+// -----Undo/Redo/Reset/... functionalities on the top nav bar & sidebar-----
 function undo() {
     if (shapes.length > 0) {
         undoStack.push(shapes.pop());
@@ -471,6 +474,7 @@ function zoom(delta){
     drawAll();
 }
 
+//-----Zoom in and out------
 const container = document.getElementById('stage');
 container.addEventListener('wheel', (e) => {
     if (drawing) return;
@@ -484,7 +488,7 @@ container.addEventListener('wheel', (e) => {
     { passive: false });
 
 
-
+// -----Batch Auto Annotation-----
 async function batchAutoAnnotate() {
     const ids = getBatchIds();
     if (ids.length === 0) {
@@ -551,7 +555,7 @@ async function batchAutoAnnotate() {
     }
 }
 
-// Event listeners for buttons
+// ----Event listeners for buttons and everything-----
 document.addEventListener('DOMContentLoaded', async () => {
     loadImageAndAnnotations(); 
     const undoBtn = document.getElementById('undo-btn');
@@ -646,6 +650,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 });
 
+// ----- Auto Annotate Helpers-----
 async function autoAnnotate(imageId) {
     const response = await fetch(`/auto-annotate/${imageId}/`, {
         method: 'POST',
@@ -663,6 +668,7 @@ async function autoAnnotate(imageId) {
     return data.annotations;
 }
 
+//-----Track Ids for multiple images-----
 function activeIdsQS(){
     const set = JSON.parse(localStorage.getItem('imageSet') || '[]');
     return set.length ? `?ids=${set.join(',')}` : '';
@@ -701,7 +707,7 @@ async function gotoImage(newId, navMeta){
     renderImageList();  
 }
 
-
+// ----- Auto Annotate images one by one-----
 document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
     if (!window.imageId) {
         alert("No image ID found. Please upload an image first.");
@@ -732,9 +738,9 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
     }
 });
 
-
 document.getElementById('auto-annotate-all-btn').addEventListener('click', batchAutoAnnotate);
 
+// -----Manual Annotate Included-----
 function getAllAnnotationsFromCanvas() {
     return shapes.map(shape => ({
         x: shape.x,
@@ -746,7 +752,7 @@ function getAllAnnotationsFromCanvas() {
     }));
 }
 
-// Save annotations to backend
+// -----Save annotations to backend----
 async function saveAnnotations(imageId, annotations) {
     const response = await fetch("/save-annotations/", {
         method: "POST",
@@ -765,7 +771,7 @@ async function saveAnnotations(imageId, annotations) {
     }
 }
 
-
+// -----Export annotations after saving-----
 async function exportAnnotations(format) {
   try {
     beginInternalAction();
@@ -797,7 +803,7 @@ async function exportAnnotations(format) {
 }
 
 
-// Helper to get CSRF token (needed if CSRF is active)
+// -----Helper to get CSRF token (needed if CSRF is active)-----
 function getCookie(name) {
     let cookieValue = null;
     if (document.cookie && document.cookie !== "") {
@@ -813,7 +819,7 @@ function getCookie(name) {
     return cookieValue;
 }
 
-// trigger exportation
+// -----trigger exportation-----
 document.addEventListener("DOMContentLoaded", function () {
     const imageId = document.body.dataset.imageId;
 
@@ -840,7 +846,7 @@ document.addEventListener("click", (e) => {
   } catch (_) {}
 });
 
-// Delete image(s) from the image list and db
+// -----Delete image(s) from the image list and db-----
 async function deleteImageFromSession(id) {
   if (!confirm('Delete this image from the session (and database)?')) return;
 
@@ -874,5 +880,4 @@ async function deleteImageFromSession(id) {
   try { updateCounter(await fetchIndex(window.imageId)); } catch {}
   renderImageList();
 }
-
 
