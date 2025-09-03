@@ -6,6 +6,7 @@ from .models import Annotation, UploadedImage
 from .serializers import*
 from django.shortcuts import get_object_or_404
 from django.shortcuts import render
+from django.shortcuts import get_list_or_404
 from rest_framework.permissions import AllowAny
 from rest_framework.parsers import MultiPartParser
 from ultralytics import YOLO
@@ -370,7 +371,7 @@ class CleanupSessionAPIView(APIView):
         shutil.rmtree(session_dir, ignore_errors=True)
         return Response({"status": "ok"})
 
-#-----Make sure URL has no ids-----
+#-----Make sure URL has no image ids-----
 def annotate_blank(request):
     # No ID in the URL; the client will pick one (see template JS below)
     return render(request, 'annotation/annotate.html', {'image_id': ''})
@@ -379,10 +380,6 @@ def annotate_image(request, image_id):
     return render(request, 'annotation/annotate.html', {'image_id': image_id})
 
 #-----Image List-----
-from django.http import FileResponse, Http404
-from django.shortcuts import get_object_or_404
-from .models import UploadedImage, Annotation
-
 def image_thumb(request, image_id):
   """
   Return a thumbnail (or the original if you prefer).
@@ -394,6 +391,7 @@ def image_thumb(request, image_id):
   ctype, _ = mimetypes.guess_type(obj.image.name)
   return FileResponse(obj.image.open('rb'), content_type=ctype or 'image/jpeg')
 
+# Delete images from interface and db
 @csrf_exempt 
 def delete_image(request, image_id):
   if request.method != 'POST':
@@ -403,6 +401,28 @@ def delete_image(request, image_id):
   Annotation.objects.filter(image=obj).delete()
   obj.delete()
   return JsonResponse({'ok': True})
+
+# Get images ids and names 
+def images_meta(request):
+    """
+    ?ids=1,2,3 -> {"items":[{"id":1,"name":"foo.jpg"}, ...]} (preserves order)
+    """
+    ids_param = request.GET.get("ids", "")
+    if not ids_param.strip():
+        return JsonResponse({"error": "ids required"}, status=400)
+
+    try:
+        ids = [int(x) for x in ids_param.split(",") if x.strip().isdigit()]
+    except ValueError:
+        return JsonResponse({"error": "bad ids"}, status=400)
+    if not ids:
+        return JsonResponse({"items": []})
+
+    qs = UploadedImage.objects.filter(id__in=ids).values("id", "image")
+    name_map = {row["id"]: os.path.basename(row["image"] or "") for row in qs}
+
+    items = [{"id": i, "name": name_map.get(i) or f"Image {i}"} for i in ids]
+    return JsonResponse({"items": items})
 
 
 

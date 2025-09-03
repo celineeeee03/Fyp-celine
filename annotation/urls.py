@@ -17,6 +17,7 @@ urlpatterns = [
     path('upload-image/', UploadImageView.as_view(), name='upload-image'),
     path("image-index/<int:image_id>/", ImageIndexAPIView.as_view()),
     path("image-nav/<int:image_id>/<str:direction>/", ImageNavAPIView.as_view()),
+    path("images/meta/", views.images_meta, name="images_meta"),
     path('save-annotations/', SaveAnnotationAPIView.as_view(), name='save-annotations'),  # unified save
     path('get-annotations/<int:image_id>/', GetAnnotationsAPIView.as_view(), name='get_annotations'),
     path('thumb/<int:image_id>/', views.image_thumb, name='image_thumb'),

@@ -19,6 +19,8 @@ let currentTool = 'cursor';
 let view = { scale: 1, panX: 0, panY: 0 };
 const MIN_SCALE = 1, MAX_SCALE = 6, SCALE_STEP = 1.25;
 
+
+// -----Helpers to set up tools on the sidebar-----
 function setTool(tool) {
   // toggle: clicking the active tool returns to 'cursor'
   currentTool = (currentTool === tool) ? 'cursor' : tool;
@@ -45,6 +47,8 @@ function clampPan() {
   view.panY = Math.max(-maxY, Math.min(maxY, view.panY));
 }
 
+
+// -----Helper for canvas display-----
 function applyViewport() {
   clampPan();
 
@@ -55,7 +59,7 @@ function applyViewport() {
   target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
 }
 
-// Helper functions to render the thumbnail list 
+// -----Helper functions to render the thumbnail list-----
 function getBatchIds() {
   try { return JSON.parse(localStorage.getItem('imageSet') || '[]'); }
   catch { return []; }
@@ -105,14 +109,13 @@ function renderImageList() {
   });
 }
 
+// ----- Bounding box color setting-----
 let classColors = {
     'car': '#FF0000',        // red
     'bus': '#0000FF',        // blue
     'motorcycle': '#FFA500',  // orange
     'truck': '#00FF00'       // green
 };
-
-// const imageId = window.imageId;
 
 const colorPicker = document.getElementById('color-picker');
 let currentColor = colorPicker ? colorPicker.value : '#FF0000';
@@ -123,7 +126,7 @@ if (colorPicker) {
     });
 }
 
-// Load image and annotations from backend
+// -----Load image and annotations from backend-----
 async function loadImageAndAnnotations() {
     try {
         const response = await fetch(`/get-annotations/${window.imageId}/`);
@@ -175,7 +178,7 @@ async function loadImageAndAnnotations() {
     }
 }
 
-// Mouse Events for Manual Bounding Box Drawing and Related Features
+// -----Mouse Events for Manual Bounding Box Drawing and Related Features-----
 canvas.addEventListener('mousedown', (e) => {
 
     // Handle PAN (move icon)
@@ -247,18 +250,18 @@ canvas.addEventListener('mousemove', (e) => {
     }
 });
 
-// This listener is for highlighting, not drawing
 canvas.addEventListener('mousemove', (e) => {
     if (panning || drawing) return;
 
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width  / rect.width;
+    const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
     const canvasMouseX = (e.clientX - rect.left) * scaleX;
-    const canvasMouseY = (e.clientY - rect.top)  * scaleY;
+    const canvasMouseY = (e.clientY - rect.top) * scaleY;
 
     let foundIndex = -1;
-    // Loop backwards to check boxes on top first
+    let hoveringDelete = false;
+
     for (let i = shapes.length - 1; i >= 0; i--) {
         const shape = shapes[i];
         const drawX = (shape.x * imageScaleX) + canvasOffsetX;
@@ -266,21 +269,39 @@ canvas.addEventListener('mousemove', (e) => {
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
 
-        // Check if the mouse is inside the current shape
-        if (canvasMouseX >= drawX && canvasMouseX <= drawX + drawW &&
-            canvasMouseY >= drawY && canvasMouseY <= drawY + drawH) {
+        const buttonSize = 20;
+        const hoverPadding = buttonSize; 
+
+        if (canvasMouseX >= drawX - hoverPadding && canvasMouseX <= drawX + drawW + hoverPadding &&
+            canvasMouseY >= drawY - hoverPadding && canvasMouseY <= drawY + drawH + hoverPadding) {
+            
             foundIndex = i;
-            break; 
+
+            const buttonX = drawX + drawW - (buttonSize / 2);
+            const buttonY = drawY - (buttonSize / 2);
+            const distance = Math.sqrt(Math.pow(canvasMouseX - buttonX, 2) + Math.pow(canvasMouseY - buttonY, 2));
+            if (distance <= buttonSize / 2) {
+                hoveringDelete = true;
+            }
+
+            break;
         }
+    }
+
+    if (hoveringDelete) {
+        canvas.style.cursor = 'pointer';
+    } else {
+        canvas.style.cursor =
+            currentTool === 'bbox' ? 'crosshair' :
+            currentTool === 'pan' ? 'grab' :
+            'default';
     }
 
     if (highlightedIndex !== foundIndex) {
         highlightedIndex = foundIndex;
-        drawAll(); // Redraw canvas to update box highlight
-        
-        // Find all dropdown items and update their highlight class
+        drawAll();
+
         document.querySelectorAll('#shapes .shape-item').forEach(item => {
-            // Check if this item's index matches the one we should highlight
             if (parseInt(item.dataset.index) === highlightedIndex) {
                 item.classList.add('highlighted');
             } else {
@@ -290,7 +311,6 @@ canvas.addEventListener('mousemove', (e) => {
     }
 });
 
-// End panning AND/OR drawing
 canvas.addEventListener('mouseup', async() => {
     if (panning) {
         panning = false;
@@ -304,7 +324,39 @@ canvas.addEventListener('mouseup', async() => {
     }
 });
 
-// Draw all boxes
+canvas.addEventListener('click', async (e) => {
+
+    if (highlightedIndex === -1 || drawing || panning) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const canvasMouseX = (e.clientX - rect.left) * scaleX;
+    const canvasMouseY = (e.clientY - rect.top) * scaleY;
+
+    const shape = shapes[highlightedIndex];
+    const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+    const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+    const drawW = shape.w * imageScaleX;
+    
+    const buttonSize = 20;
+    const buttonX = drawX + drawW - (buttonSize / 2);
+    const buttonY = drawY - (buttonSize / 2);
+
+    const distance = Math.sqrt((canvasMouseX - buttonX) ** 2 + (canvasMouseY - buttonY) ** 2);
+
+    if (distance <= buttonSize / 2) {
+        shapes.splice(highlightedIndex, 1);
+        
+        highlightedIndex = -1;
+
+        drawAll(); 
+        updateShapeList(); 
+        try { await saveAnnotations(); } catch (err) { console.warn(err); }
+    }
+});
+
+// -----Draw all bounding boxes-----
 function drawAll() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     shapes.forEach((shape, index) => {
@@ -313,10 +365,25 @@ function drawAll() {
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
 
-        // Check if the current shape is the highlighted one
         if (index === highlightedIndex) {
-            ctx.strokeStyle = '#FFFF00'; // Bright yellow for highlight
+            ctx.strokeStyle = '#FFFF00'; 
             ctx.lineWidth = 4;
+
+            const buttonSize = 20;
+            const buttonX = drawX + drawW - (buttonSize / 2);
+            const buttonY = drawY - (buttonSize / 2);
+
+            ctx.beginPath();
+            ctx.arc(buttonX, buttonY, buttonSize / 2, 0, 2 * Math.PI, false);
+            ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
+            ctx.fill();
+
+            ctx.fillStyle = 'white';
+            ctx.font = "bold 14px Arial";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('×', buttonX, buttonY + 1); 
+
         } else {
             ctx.strokeStyle = shape.color || '#000';
             ctx.lineWidth = 2;
@@ -324,14 +391,15 @@ function drawAll() {
 
         ctx.strokeRect(drawX, drawY, drawW, drawH);
 
-        // Always use the original color for the text fill
         ctx.fillStyle = shape.color; 
         ctx.font = "16px Arial";
+        ctx.textAlign = 'start';
+        ctx.textBaseline = 'alphabetic';
         ctx.fillText(shape.label, drawX + 5, drawY - 5);
     });
 }
 
-// Update list below canvas (optional)
+// ------Summary list for annotation coordinates (optional)------
 function updateShapeList() {
     const list = document.getElementById('shapes');
     if (!list) return;
@@ -367,7 +435,7 @@ function updateShapeList() {
     });
 }
 
-// Undo/Redo/Reset/... functionalities
+// -----Undo/Redo/Reset/... functionalities on the top nav bar & sidebar-----
 function undo() {
     if (shapes.length > 0) {
         undoStack.push(shapes.pop());
@@ -406,6 +474,7 @@ function zoom(delta){
     drawAll();
 }
 
+//-----Zoom in and out------
 const container = document.getElementById('stage');
 container.addEventListener('wheel', (e) => {
     if (drawing) return;
@@ -419,7 +488,74 @@ container.addEventListener('wheel', (e) => {
     { passive: false });
 
 
-// Event listeners for buttons
+// -----Batch Auto Annotation-----
+async function batchAutoAnnotate() {
+    const ids = getBatchIds();
+    if (ids.length === 0) {
+        alert("No images in session to annotate.");
+        return;
+    }
+
+    if (!confirm(`This will auto-annotate all ${ids.length} images in your session. Continue?`)) {
+        return;
+    }
+
+    const loader = document.getElementById('loader-overlay');
+    const loaderText = document.getElementById('loader-text');
+    const progressContainer = document.getElementById('progress-container');
+    const progressBar = document.getElementById('progress-bar');
+    
+    loader.style.display = 'flex';
+    progressContainer.style.display = 'flex';
+    progressBar.style.width = '0%';
+
+    try {
+        for (let i = 0; i < ids.length; i++) {
+            const imageId = ids[i];
+            const progress = ((i + 1) / ids.length) * 100;
+
+            loaderText.textContent = `Processing image ${i + 1} of ${ids.length}...`;
+            progressBar.style.width = `${progress}%`;
+
+            const newAnnotations = await autoAnnotate(imageId);
+
+            const annotationsToSave = newAnnotations.map(ann => ({
+                x: ann.x,
+                y: ann.y,
+                width: ann.width,
+                height: ann.height,
+                label: ann.label,
+                color: ann.color,
+                source: 'auto' 
+            }));
+
+            await saveAnnotations(imageId, annotationsToSave);
+
+            if (String(imageId) === String(window.imageId)) {
+
+                shapes = shapes.concat(annotationsToSave.map(box => ({
+                    x: box.x, y: box.y, w: box.width, h: box.height,
+                    label: box.label, color: box.color, source: box.source
+                })));
+                drawAll();
+                updateShapeList();
+            }
+        }
+        loaderText.textContent = "Batch annotation complete!";
+    } catch (error) {
+        console.error("Batch annotation error:", error);
+        alert("An error occurred during batch processing. Check the console for details.");
+        loaderText.textContent = "An error occurred.";
+    } finally {
+        setTimeout(() => {
+            loader.style.display = 'none';
+            progressContainer.style.display = 'none';
+            loaderText.textContent = "Working on it..."; 
+        }, 2000);
+    }
+}
+
+// ----Event listeners for buttons and everything-----
 document.addEventListener('DOMContentLoaded', async () => {
     loadImageAndAnnotations(); 
     const undoBtn = document.getElementById('undo-btn');
@@ -514,9 +650,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 });
 
+// ----- Auto Annotate Helpers-----
 async function autoAnnotate(imageId) {
-    // The new endpoint will take the image ID in the URL
-    const response = await fetch(`/auto-annotate/${window.imageId}/`, {
+    const response = await fetch(`/auto-annotate/${imageId}/`, {
         method: 'POST',
         headers: {
             "X-CSRFToken": getCookie("csrftoken")
@@ -525,13 +661,14 @@ async function autoAnnotate(imageId) {
 
     if (!response.ok) {
         const err = await response.text();
-        throw new Error("Auto annotation failed: " + err);
+        throw new Error(`Auto annotation failed for image ${imageId}: ${err}`);
     }
 
     const data = await response.json();
     return data.annotations;
 }
 
+//-----Track Ids for multiple images-----
 function activeIdsQS(){
     const set = JSON.parse(localStorage.getItem('imageSet') || '[]');
     return set.length ? `?ids=${set.join(',')}` : '';
@@ -570,7 +707,7 @@ async function gotoImage(newId, navMeta){
     renderImageList();  
 }
 
-
+// ----- Auto Annotate images one by one-----
 document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
     if (!window.imageId) {
         alert("No image ID found. Please upload an image first.");
@@ -578,39 +715,32 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
     }
 
     const loader = document.getElementById('loader-overlay');
-    const infoCol = document.querySelector('.info-col');
-
     try {
-        loader.style.display = 'flex'; // Show the loader
+        loader.style.display = 'flex';
 
-        const annotations = await autoAnnotate(window.imageId);
+        const newAnnotations = await autoAnnotate(window.imageId);
 
-        // Add new annotations to the existing ones
-        shapes = shapes.concat(annotations.map(box => ({
-            x: box.x,
-            y: box.y,
-            w: box.width,
-            h: box.height,
-            label: box.label,
-            color: box.color,
-            source: "auto"
+        shapes = shapes.concat(newAnnotations.map(box => ({
+            x: box.x, y: box.y, w: box.width, h: box.height,
+            label: box.label, color: box.color, source: "auto"
         })));
-
+        
         drawAll();
         updateShapeList();
         
-        // Show the results column
-        infoCol.style.visibility = 'visible';
+        await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas());
 
     } catch (error) {
         console.error("Auto annotation error:", error);
         alert("Failed to auto annotate.");
     } finally {
-        loader.style.display = 'none'; 
+        loader.style.display = 'none';
     }
 });
 
+document.getElementById('auto-annotate-all-btn').addEventListener('click', batchAutoAnnotate);
 
+// -----Manual Annotate Included-----
 function getAllAnnotationsFromCanvas() {
     return shapes.map(shape => ({
         x: shape.x,
@@ -622,37 +752,39 @@ function getAllAnnotationsFromCanvas() {
     }));
 }
 
-// Save annotations to backend
-async function saveAnnotations() {
-    const annotations = getAllAnnotationsFromCanvas();
-    const imageId = window.imageId;
+// -----Save annotations to backend----
+async function saveAnnotations(imageId, annotations) {
     const response = await fetch("/save-annotations/", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
-            "X-CSRFToken": getCookie("csrftoken") // only needed if CSRF enabled
+            "X-CSRFToken": getCookie("csrftoken")
         },
         body: JSON.stringify({
-            image_id: window.imageId,
+            image_id: imageId,
             annotations: annotations
         })
     });
 
     if (!response.ok) {
-        throw new Error(`Failed to save annotations: ${await response.text()}`);
+        throw new Error(`Failed to save annotations for image ${imageId}: ${await response.text()}`);
     }
 }
 
-// Export annotations after saving
+// -----Export annotations after saving-----
 async function exportAnnotations(format) {
   try {
-    beginInternalAction();          // <- from session_cleanup.js
-    await saveAnnotations();
+    beginInternalAction();
+    
+    const annotationsToSave = getAllAnnotationsFromCanvas();
+    await saveAnnotations(window.imageId, annotationsToSave);
+    
     setExportInProgress(true);
 
     const url = `/export/${format}/zip/`;
     const resp = await fetch(url, { credentials: "same-origin" });
     if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+    
     const blob = await resp.blob();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -671,7 +803,7 @@ async function exportAnnotations(format) {
 }
 
 
-// Helper to get CSRF token (needed if CSRF is active)
+// -----Helper to get CSRF token (needed if CSRF is active)-----
 function getCookie(name) {
     let cookieValue = null;
     if (document.cookie && document.cookie !== "") {
@@ -687,7 +819,7 @@ function getCookie(name) {
     return cookieValue;
 }
 
-// trigger exportation
+// -----trigger exportation-----
 document.addEventListener("DOMContentLoaded", function () {
     const imageId = document.body.dataset.imageId;
 
@@ -714,7 +846,7 @@ document.addEventListener("click", (e) => {
   } catch (_) {}
 });
 
-// Delete image(s) from the image list and db
+// -----Delete image(s) from the image list and db-----
 async function deleteImageFromSession(id) {
   if (!confirm('Delete this image from the session (and database)?')) return;
 
@@ -748,5 +880,4 @@ async function deleteImageFromSession(id) {
   try { updateCounter(await fetchIndex(window.imageId)); } catch {}
   renderImageList();
 }
-
 

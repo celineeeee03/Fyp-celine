@@ -321,7 +321,7 @@ main {
 /* The right-side column for annotation info */
 .info-col {
     flex-shrink: 0;
-    width: 380px;
+    width: auto;
     border-left: 1px solid #404447;
     padding: 1rem;
     background: rgba(0, 0, 0, 0.65);
@@ -485,6 +485,20 @@ main {
 .thumb.active {
     background-color: #dbeafe;
     box-shadow: 0 0 0 2px rgba(58, 134, 255, .25);
+}
+
+.thumb-label{
+  font-size: 0.95rem;
+  line-height: 1.2;
+  color: rgba(255,255,255,.9);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.thumb-item.active .thumb-label{
+  color: #8fb6ff;
+  font-weight: 600;
 }
 
 .thumb .delete-btn {
