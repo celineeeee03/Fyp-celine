@@ -22,7 +22,11 @@ from django.views.decorators.csrf import csrf_exempt
 from django.http import FileResponse, Http404
 import mimetypes
 
-CLASSES = ["car", "bus", "motorcycle", "truck"]
+CLASSES = [
+    'ambulance', 'army vehicle', 'auto rickshaw', 'bicycle', 'bus', 'car', 'garbagevan',
+    'human hauler', 'minibus', 'minivan', 'motorbike', 'pickup', 'policecar', 'rickshaw',
+    'scooter', 'suv', 'taxi', 'three wheelers -CNG-', 'truck', 'van', 'wheelbarrow'
+]
 CLASS_TO_ID = {name: i for i, name in enumerate(CLASSES)}
 
 def get_session_id(request):
@@ -201,19 +205,42 @@ class AutoAnnotateAPIView(APIView):
             tmp.write(image_content)
             tmp_path = tmp.name
 
-        model = YOLO("yolov8m.pt")
+        model = YOLO("best.pt")
         results = model.predict(
             source=tmp_path,
             conf=0.5,
             iou=0.4
         )
         os.remove(tmp_path)
-
+        '''
+        color_map = [
+            'ambulance', 'army vehicle', 'auto rickshaw', 'bicycle', 'bus', 'car', 'garbagevan',
+            'human hauler', 'minibus', 'minivan', 'motorbike', 'pickup', 'policecar', 'rickshaw',
+            'scooter', 'suv', 'taxi', 'three wheelers -CNG-', 'truck', 'van', 'wheelbarrow'
+        ]
+        '''
         color_map = {
-            'car': '#FF0000',
-            'truck': '#00FF00',
-            'bus': '#0000FF',
-            'motorcycle': '#FFA500',
+            'ambulance': '#FF0000',        # Red
+            'army vehicle': '#008000',     # Green
+            'auto rickshaw': '#0000FF',    # Blue
+            'bicycle': '#FFA500',          # Orange
+            'bus': '#800080',              # Purple
+            'car': '#00CED1',              # Dark Turquoise
+            'garbagevan': '#FFD700',       # Gold
+            'human hauler': '#A52A2A',     # Brown
+            'minibus': '#DC143C',          # Crimson
+            'minivan': '#20B2AA',          # Light Sea Green
+            'motorbike': '#FF69B4',        # Hot Pink
+            'pickup': '#808000',           # Olive
+            'policecar': '#4169E1',        # Royal Blue
+            'rickshaw': '#FF4500',         # Orange Red
+            'scooter': '#6A5ACD',          # Slate Blue
+            'suv': '#2E8B57',              # Sea Green
+            'taxi': '#FFFF00',             # Yellow
+            'three wheelers -CNG-': '#00FF7F', # Spring Green
+            'truck': '#8B0000',            # Dark Red
+            'van': '#4682B4',              # Steel Blue
+            'wheelbarrow': '#708090',      # Slate Gray
         }
 
         annotations = []
@@ -357,6 +384,28 @@ class ExportCOCOZipAPIView(APIView):
             response["Content-Disposition"] = 'attachment; filename="coco_annotations.zip"'
             return response
 
+        except UploadedImage.DoesNotExist:
+            return Response({"error": "Image not found"}, status=404)
+
+
+            if not image_id:
+                return Response({'status': 'error', 'message': 'Image ID is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # check if the image exist 
+            try:
+                image = UploadedImage.objects.get(id=image_id)
+            except UploadedImage.DoesNotExist:
+                return Response({'status': 'error', 'message': f"Image with id {image_id} does not exist."}, status=status.HTTP_404_NOT_FOUND)
+
+            # Load and process the image, then save it
+            annotations = auto2(image.image.path)
+            
+            if not annotations:
+                return Response({'status': 'error', 'message': 'No annotations found'}, status=status.HTTP_404_NOT_FOUND)
+            
+            return Response({'status': 'success', 'annotations': annotations}, status=status.HTTP_200_OK)
+        except Exception as e:
+            return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         except Exception as e:
             return Response({"error": str(e)}, status=500)
 
