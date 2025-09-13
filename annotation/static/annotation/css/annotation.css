@@ -1,6 +1,5 @@
 html,
 body,
-.site-wrap,
 main {
     height: 100vh;
     margin: 0;
@@ -13,6 +12,12 @@ main {
     background: linear-gradient(to bottom, #212529 0%, #5D5E5A 100%);
     overflow: hidden;
 }
+
+.site-wrap {
+  position: relative;
+}
+
+/*--- Breakpoints ---*/
 
 
 /* Top Nav Bar */
