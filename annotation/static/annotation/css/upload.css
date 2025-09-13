@@ -1,12 +1,40 @@
 html,
 body,
-.site-wrap,
 main {
   height: 100vh;
   margin: 0;
   padding: 0;
   background: rgba(var(--inverse-color-rgb), 0.02);
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.site-wrap {
+  position: relative;
+}
+
+/* Breakpoints */
+@media (min-width: 992px) {
+  .upload-section {
+    padding-top: 12px;
+    padding-left: 16px;
+  }
+
+  .uploader {
+    padding-top: 25px !important;
+  }
+}
+
+@media (min-width: 1920px){
+    .upload-section {
+    padding-top: 24px;
+    padding-left: 38px;
+  }
+
+  .uploader {
+    padding-top: 65px !important;
+  }
 }
 
 /* Return Home Button */
@@ -174,6 +202,7 @@ main {
   /* justify-content: center; */
 }
 
+/* Pop-up modal */
 #btnCloseModal,
 #clearBtn,
 #uploadBtn {
@@ -211,15 +240,13 @@ main {
 }
 
 #btnCloseModal {
-  background-color: #565656 !important;
-  color: var(--bs-white) !important;
   cursor: pointer;
 }
 
 #btnOnlyImage,
 #btnUploadDataset {
-  color: #565656;
-  background-color: #dbeafe !important;
+  background-color: #565656 !important;
+  color: var(--bs-white) !important;
   cursor: pointer;
 }
 
