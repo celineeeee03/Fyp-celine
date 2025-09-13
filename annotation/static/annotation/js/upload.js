@@ -262,6 +262,9 @@ function resetUploader() {
   uploadBtn.disabled = true;
   uploadBtn.hidden = true; 
   clearBtn.hidden = true;
+
+  // 6) reload the current page 
+    window.location.reload();
 }
 
 clearBtn.addEventListener("click", (e) => {
@@ -308,6 +311,7 @@ function handleDeleteClick(e) {
   if (uploadedIds.length === 0) {
     uploadBtn.disabled = true;
     uploadBtn.hidden = true;
+    window.location.reload();
   }
   if (activeUploads.size === 0 && !progressArea.querySelector(".row") && !uploadedArea.querySelector(".row")) {
     clearBtn.hidden = true;
