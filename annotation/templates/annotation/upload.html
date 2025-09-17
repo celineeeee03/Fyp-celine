@@ -64,9 +64,10 @@
             <div class="modal-content">
               <h2>Do you have existing annotation files?</h2>
               <p>Do you want to proceed with images only or upload your annotation files?</p>
+              <input id="datasetInput" type="file" accept=".zip" hidden />
               <div class="modal-buttons mt-1 mb-3">
                 <button id="btnOnlyImage" type="submit" class="btn btn-secondary">Images Only</button>
-                <button id="btnUploadDataset" class="btn btn-primary" disabled title="Coming soon!">Upload Dataset</button>
+                <button id="btnUploadDataset" type="button" class="btn btn-primary">Upload Dataset</button>
               </div>
               <button id="btnCloseModal" type="button" class="btn btn-sm btn-block">Close</button>
             </div>

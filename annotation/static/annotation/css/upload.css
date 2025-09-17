@@ -332,7 +332,7 @@ main {
   cursor: pointer;
 }
 
-.modal-buttons button[disabled] {
+/* .modal-buttons button[disabled] {
   background-color: #ccc;
   cursor: not-allowed;
-}
+} */
