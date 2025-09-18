@@ -22,94 +22,94 @@ const MIN_SCALE = 1, MAX_SCALE = 6, SCALE_STEP = 1.25;
 
 // -----Helpers to set up tools on the sidebar-----
 function setTool(tool) {
-  // toggle: clicking the active tool returns to 'cursor'
-  currentTool = (currentTool === tool) ? 'cursor' : tool;
+    // toggle: clicking the active tool returns to 'cursor'
+    currentTool = (currentTool === tool) ? 'cursor' : tool;
 
-  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-  const btn = document.getElementById('tool-' + currentTool);
-  // don't highlight 'cursor' (optional)
-  if (btn && currentTool !== 'cursor') btn.classList.add('active');
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    const btn = document.getElementById('tool-' + currentTool);
+    // don't highlight 'cursor' (optional)
+    if (btn && currentTool !== 'cursor') btn.classList.add('active');
 
-  // cursor hints
-  canvas.style.cursor =
-    currentTool === 'bbox' ? 'crosshair' :
-    currentTool === 'pan'  ? 'grab' :
-    'default';
+    // cursor hints
+    canvas.style.cursor =
+        currentTool === 'bbox' ? 'crosshair' :
+        currentTool === 'pan'  ? 'grab' :
+        'default';
 }
 
 function clampPan() {
-  const cont = document.getElementById('stage');
-  const w = cont.clientWidth, h = cont.clientHeight;
-  const scaledW = w * view.scale, scaledH = h * view.scale;
-  const maxX = Math.max(0, (scaledW - w) / 2);
-  const maxY = Math.max(0, (scaledH - h) / 2);
-  view.panX = Math.max(-maxX, Math.min(maxX, view.panX));
-  view.panY = Math.max(-maxY, Math.min(maxY, view.panY));
+    const cont = document.getElementById('stage');
+    const w = cont.clientWidth, h = cont.clientHeight;
+    const scaledW = w * view.scale, scaledH = h * view.scale;
+    const maxX = Math.max(0, (scaledW - w) / 2);
+    const maxY = Math.max(0, (scaledH - h) / 2);
+    view.panX = Math.max(-maxX, Math.min(maxX, view.panX));
+    view.panY = Math.max(-maxY, Math.min(maxY, view.panY));
 }
 
 
 // -----Helper for canvas display-----
 function applyViewport() {
-  clampPan();
+    clampPan();
 
-  const target = document.getElementById('stage');
+    const target = document.getElementById('stage');
 
-  if (!target) return;
+    if (!target) return;
 
-  target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
+    target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
 }
 
 // -----Helper functions to render the thumbnail list-----
 function getBatchIds() {
-  try { return JSON.parse(localStorage.getItem('imageSet') || '[]'); }
-  catch { return []; }
+    try { return JSON.parse(localStorage.getItem('imageSet') || '[]'); }
+    catch { return []; }
 }
 
 function setBatchIds(ids) {
-  localStorage.setItem('imageSet', JSON.stringify(ids));
+    localStorage.setItem('imageSet', JSON.stringify(ids));
 }
 
 function thumbUrl(id) {
-  // backend should return a small-sized image; see API below
-  return `/thumb/${id}/`;
+    // backend should return a small-sized image; see API below
+    return `/thumb/${id}/`;
 }
 
 function renderImageList() {
-  const container = document.getElementById('image-list');
-  if (!container) return;
-  const ids = getBatchIds();
-  container.innerHTML = '';
+    const container = document.getElementById('image-list');
+    if (!container) return;
+    const ids = getBatchIds();
+    container.innerHTML = '';
 
-  ids.forEach((id) => {
-    const card = document.createElement('button');
-    card.className = 'thumb' + (String(id) === String(window.imageId) ? ' active' : '');
-    card.title = `Image ${id}`;
-    card.addEventListener('click', () => {
-      if (String(id) !== String(window.imageId)) gotoImage(id);
+    ids.forEach((id) => {
+        const card = document.createElement('button');
+        card.className = 'thumb' + (String(id) === String(window.imageId) ? ' active' : '');
+        card.title = `Image ${id}`;
+        card.addEventListener('click', () => {
+        if (String(id) !== String(window.imageId)) gotoImage(id);
+        });
+
+        const img = document.createElement('img');
+        img.src = thumbUrl(id);
+        img.alt = `Image ${id}`;
+        img.loading = 'lazy';
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'delete-btn';
+        del.innerHTML = '×';
+        del.title = 'Remove from session';
+        del.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await deleteImageFromSession(id);
+        });
+
+        card.appendChild(img);
+        card.appendChild(del);
+        container.appendChild(card);
     });
-
-    const img = document.createElement('img');
-    img.src = thumbUrl(id);
-    img.alt = `Image ${id}`;
-    img.loading = 'lazy';
-
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'delete-btn';
-    del.innerHTML = '×';
-    del.title = 'Remove from session';
-    del.addEventListener('click', async (ev) => {
-      ev.stopPropagation();
-      await deleteImageFromSession(id);
-    });
-
-    card.appendChild(img);
-    card.appendChild(del);
-    container.appendChild(card);
-  });
 }
 
-// ----- Bounding box color setting-----
+// ----- Bounding box color setting----- (refer to views.py)
 let classColors = {
     'ambulance': '#FF0000',        // Red
     'army vehicle': '#008000',     // Green
@@ -771,52 +771,52 @@ function getAllAnnotationsFromCanvas() {
 
 // -----Save annotations to backend----
 async function saveAnnotations(imageId, annotations) {
-    const response = await fetch("/save-annotations/", {
+    const res = await fetch("/save-annotations/", {
         method: "POST",
         headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCookie("csrftoken")
+        "Content-Type": "application/json",
+        "X-CSRFToken": getCookie("csrftoken"),
         },
         body: JSON.stringify({
-            image_id: imageId,
-            annotations: annotations
-        })
+        image_id: imageId,
+        annotations: Array.isArray(annotations) ? annotations : [], // force list
+        }),
     });
-
-    if (!response.ok) {
-        throw new Error(`Failed to save annotations for image ${imageId}: ${await response.text()}`);
+    if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`Failed to save annotations for image ${imageId}: ${txt}`);
     }
 }
 
 // -----Export annotations after saving-----
 async function exportAnnotations(format) {
-  try {
-    beginInternalAction();
-    
-    const annotationsToSave = getAllAnnotationsFromCanvas();
-    await saveAnnotations(window.imageId, annotationsToSave);
-    
-    setExportInProgress(true);
+    try {
+        beginInternalAction();
+        
+        const annotationsToSave = getAllAnnotationsFromCanvas();
+        await saveAnnotations(window.imageId, annotationsToSave);
+        
+        setExportInProgress(true);
 
-    const url = `/export/${format}/zip/`;
-    const resp = await fetch(url, { credentials: "same-origin" });
-    if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
-    
-    const blob = await resp.blob();
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${format}_annotations.zip`;
-    document.body.appendChild(a);
-    a.click();
-    URL.revokeObjectURL(a.href);
-    a.remove();
-  } catch (err) {
-    alert("Export failed: " + err.message);
-    console.error(err);
-  } finally {
-    setExportInProgress(false);
-    endInternalActionSoon();
-  }
+        const url = `/export/${format}/zip/`;
+        const resp = await fetch(url, { credentials: "same-origin" });
+        if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+        
+        const blob = await resp.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${format}_annotations.zip`;
+        document.body.appendChild(a);
+        a.click();
+        URL.revokeObjectURL(a.href);
+        a.remove();
+    } catch (err) {
+        alert("Export failed: " + err.message);
+        console.error(err);
+    } finally {
+        setExportInProgress(false);
+        endInternalActionSoon();
+    }
 }
 
 
@@ -852,49 +852,49 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 document.addEventListener("click", (e) => {
-  const a = e.target.closest("a");
-  if (!a) return;
-  try {
-    const u = new URL(a.href, window.location.origin);
-    if (u.origin === window.location.origin) {
-      beginInternalAction();
-      endInternalActionSoon();
-    }
-  } catch (_) {}
+    const a = e.target.closest("a");
+    if (!a) return;
+    try {
+        const u = new URL(a.href, window.location.origin);
+        if (u.origin === window.location.origin) {
+        beginInternalAction();
+        endInternalActionSoon();
+        }
+    } catch (_) {}
 });
 
 // -----Delete image(s) from the image list and db-----
 async function deleteImageFromSession(id) {
-  if (!confirm('Delete this image from the session (and database)?')) return;
+    if (!confirm('Delete this image from the session (and database)?')) return;
 
-  // 1) Ask the backend to remove the image & its annotations
-  const resp = await fetch(`/images/${id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') }});
-  if (!resp.ok) {
-    alert('Failed to delete image.');
-    return;
-  }
-
-  // 2) Update the batch in localStorage
-  const ids = getBatchIds();
-  const idx = ids.indexOf(id);
-  const nextIds = ids.filter(x => x !== id);
-  setBatchIds(nextIds);
-
-  // 3) If we deleted the current image, navigate to a sensible neighbor
-  if (String(id) === String(window.imageId)) {
-    if (nextIds.length) {
-      // Prefer previous neighbor if possible, else first in list
-      const newIndex = Math.max(0, idx - 1);
-      await gotoImage(nextIds[newIndex]);
-    } else {
-      // No images left — send them to upload page
-      window.location.href = '/upload/';
-      return;
+    // 1) Ask the backend to remove the image & its annotations
+    const resp = await fetch(`/images/${id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') }});
+    if (!resp.ok) {
+        alert('Failed to delete image.');
+        return;
     }
-  }
 
-  // 4) Refresh UI
-  try { updateCounter(await fetchIndex(window.imageId)); } catch {}
-  renderImageList();
+    // 2) Update the batch in localStorage
+    const ids = getBatchIds();
+    const idx = ids.indexOf(id);
+    const nextIds = ids.filter(x => x !== id);
+    setBatchIds(nextIds);
+
+    // 3) If we deleted the current image, navigate to a sensible neighbor
+    if (String(id) === String(window.imageId)) {
+        if (nextIds.length) {
+        // Prefer previous neighbor if possible, else first in list
+        const newIndex = Math.max(0, idx - 1);
+        await gotoImage(nextIds[newIndex]);
+        } else {
+        // No images left — send them to upload page
+        window.location.href = '/upload/';
+        return;
+        }
+    }
+
+    // 4) Refresh UI
+    try { updateCounter(await fetchIndex(window.imageId)); } catch {}
+    renderImageList();
 }
 

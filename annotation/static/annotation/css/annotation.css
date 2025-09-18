@@ -7,14 +7,12 @@ main {
     display: flex;
     flex-direction: column;
     flex: 1;
-    background: -moz-linear-gradient(top, #212529 0%, #5D5E5A 100%);
-    background: -webkit-linear-gradient(top, #212529 0%, #5D5E5A 100%);
-    background: linear-gradient(to bottom, #212529 0%, #5D5E5A 100%);
+    background: rgba(var(--inverse-color-rgb), 0.02);
     overflow: hidden;
 }
 
 .site-wrap {
-  position: relative;
+    position: relative;
 }
 
 /*--- Breakpoints ---*/
@@ -23,13 +21,10 @@ main {
 /* Top Nav Bar */
 .toolbar {
     z-index: 1;
-    background: rgba(0, 0, 0, 0.65) !important;
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
-    border-bottom: 1px solid #404447;
-    box-shadow: 0 6px 12px #1E1E1E,
-        0 2px 1px #707070,
-        inset 0 -1.5px 3.5px 1px rgba(64, 68, 71, .47);
+    background: #EFF0F2 !important;
+    color: #565656 !important;
+    /* border-bottom: 1px solid #0002; */
+    box-shadow: 7px 7px 10px #cbced1, 4px 4px 8px #F7FAFE;
 }
 
 .toolbar .tb-item {
@@ -38,24 +33,24 @@ main {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    padding: .5rem .4rem;
+    padding: .3rem .2rem;
     border: 0;
-    background: transparent;
-    font-size: .75rem;
+    background: transparent !important;
+    font-size: .8rem;
     line-height: 1;
     text-decoration: none;
     border-radius: .5rem;
     z-index: 1;
-    background-color: rgba(0, 0, 0, 0.65) !important;
 }
 
 .toolbar .tb-item i {
-    font-size: 1.35rem;
+    font-size: 1.5rem;
 }
 
 #vehicle-class-container {
     position: relative;
-    background: rgba(0, 0, 0, 0.65) !important;
+    background: #EFF0F2 !important;
+    color: #565656 !important;
 }
 
 .status-dot {
@@ -66,6 +61,10 @@ main {
     display: block;
 }
 
+#image-counter{
+    font-size: .95rem;
+}
+
 #report-form {
     min-width: 500px !important;
 }
@@ -74,15 +73,15 @@ main {
     position: relative;
     left: .25rem;
     border-radius: 12px;
-    border: 1px solid #1e1e1e;
+    /* border: 1px solid #0002; */
+    color: #565656 !important;
     padding: 1rem 0;
-    background: rgba(0, 0, 0, 0.65);
-    -webkit-backdrop-filter: blur(20px);
+    background: var(--bs-secondary);
     backdrop-filter: blur(20px);
-    box-shadow: 6px 6px 12px #383838,
-        -6px -6px 12px #282828,
-        -2px -2px 1px #707070,
-        inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
+    box-shadow: -7px -7px 20px 0px #fff9,
+                -4px -4px 5px 0px #fff9,
+                7px 7px 20px 0px #0002,
+                4px 4px 5px 0px #0001;
     top: calc(var(--toolbar-h, 56px) + 1rem);
     height: auto;
     width: auto;
@@ -96,7 +95,7 @@ main {
     justify-content: center;
     height: 3.5rem;
     width: 5.5rem;
-    color: var(--bs-body-bg);
+    color: #565656;
     transition: 250ms ease all;
 }
 
@@ -116,6 +115,8 @@ main {
 
 .nav-link:hover {
     color: var(--bs-primary-hover) !important;
+    /* box-shadow: inset 2px 2px 2px #cbced1,
+    inset -2px -2px 2px white; */
 }
 
 .sidebar-sticky:not(:hover) .nav-link:focus span,
@@ -133,7 +134,10 @@ main {
     left: 1rem;
     width: 3.5rem;
     height: 3.5rem;
-    background: #dbeafe;
+    background: #0001;
+    box-shadow: inset 2px 2px 2px #cbced1,
+    inset -2px -2px 2px white;
+    /* background: #dbeafe; */
     border-radius: 17.5px;
     transition: 250ms cubic-bezier(1, 0.2, 0.1, 1.2) all;
 }
@@ -286,20 +290,15 @@ main {
     /* But it won't grow larger than 1080px */
     aspect-ratio: 16 / 9;
     /* Maintain a 16:9 aspect ratio */
-    border: 2px solid #404447;
+    /* border: 2px solid #404447; */
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: 8px;
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
-    background: linear-gradient(145deg, rgba(33, 37, 41, 0.35), rgba(52, 55, 58, 0.2));
-    box-shadow: 2px 2px 4px 1px #707070,
-        rgba(35, 35, 35, 0.55) -8px 8px 22px 12px,
-        rgba(253, 251, 212, 0.8) 2px -2px 8px,
-        rgba(18, 18, 18, 0.25) 2px 2px 7px 8px inset,
-        rgba(32, 32, 32, 0.4) 3px 3px 28px 25px inset,
-        rgba(56, 56, 56, 0.55) 4px 4px 30px 50px inset;
+    background: #EFF0F2;
+    box-shadow: inset 7px 7px 10px #cbced1, inset -7px -7px 20px white, 7px 7px 10px #cbced1, -7px -7px 10px white;
     overflow: hidden;
 }
 
@@ -327,13 +326,12 @@ main {
 .info-col {
     flex-shrink: 0;
     width: auto;
-    border-left: 1px solid #404447;
+    /* border-left: 1px solid #404447; */
     padding: 1rem;
-    background: rgba(0, 0, 0, 0.65);
+    background: #0001;
     backdrop-filter: blur(20px);
-    box-shadow: 6px 6px 12px #383838,
-        2px -2px 1px #707070,
-        inset 0 0 3.5px 1px rgba(64, 68, 71, .47);
+    box-shadow: inset 6px 6px 6px #cbced1,
+    inset -6px -6px 6px white;
     -webkit-backdrop-filter: blur(20px);
     border-radius: 8px;
     padding-top: 1rem;
@@ -351,11 +349,11 @@ main {
 }
 
 .panel-box {
-    background: #0d0f12;
+    background: #EFF0F2;
     border-radius: 12px;
     padding: 10px;
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, .35);
-    display: flex;
+    box-shadow: 6px 6px 6px #cbced1,
+    -6px -6px 6px white;
     flex-direction: column;
     min-height: 0;
 }
@@ -462,8 +460,8 @@ main {
 .thumb {
     position: relative;
     aspect-ratio: 1 / 1 !important;
-    width: 90px;
-    height: 90px;
+    width: 60px;
+    height: 60px;
     border-radius: 10px;
     overflow: hidden;
     outline: 1px solid rgba(255, 255, 255, .08);
@@ -492,18 +490,18 @@ main {
     box-shadow: 0 0 0 2px rgba(58, 134, 255, .25);
 }
 
-.thumb-label{
-  font-size: 0.95rem;
-  line-height: 1.2;
-  color: rgba(255,255,255,.9);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.thumb-label {
+    font-size: 0.95rem;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, .9);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
-.thumb-item.active .thumb-label{
-  color: #8fb6ff;
-  font-weight: 600;
+.thumb-item.active .thumb-label {
+    color: #8fb6ff;
+    font-weight: 600;
 }
 
 .thumb .delete-btn {
