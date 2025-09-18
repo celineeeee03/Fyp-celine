@@ -204,7 +204,7 @@ uploadBtn.addEventListener("click", (e) => {
 });
 
 btnOnlyImage.addEventListener("click", () => {
-  const targetId = lastUploadedId || uploadedIds[0];
+  const targetId = uploadedIds[0];
   if (!targetId) { alert("No uploaded images yet."); return; }
   window.location.href = `/annotate/${targetId}/`;
 });
