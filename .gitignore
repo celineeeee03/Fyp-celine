@@ -8,4 +8,5 @@ db.sqlite3
 *.onnx
 *.log
 *.sqlite3
+*.pt
 /yolov8*.pt
