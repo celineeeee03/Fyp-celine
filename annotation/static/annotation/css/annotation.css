@@ -24,7 +24,7 @@ main {
     background: #EFF0F2 !important;
     color: #565656 !important;
     /* border-bottom: 1px solid #0002; */
-    box-shadow: 7px 7px 10px #cbced1, 4px 4px 8px #F7FAFE;
+    box-shadow: 2px 2px 4px #cbced1, 4px 4px 8px #F7FAFE;
 }
 
 .toolbar .tb-item {
@@ -115,8 +115,6 @@ main {
 
 .nav-link:hover {
     color: var(--bs-primary-hover) !important;
-    /* box-shadow: inset 2px 2px 2px #cbced1,
-    inset -2px -2px 2px white; */
 }
 
 .sidebar-sticky:not(:hover) .nav-link:focus span,
@@ -251,6 +249,9 @@ main {
 .tool-btn.active {
     background: rgba(255, 255, 255, .08);
     border-radius: .5rem;
+    background: #0001;
+    box-shadow: inset 2px 2px 2px #cbced1,
+    inset -2px -2px 2px white;
 }
 
 /* The central column holding the image and canvas */
@@ -298,7 +299,7 @@ main {
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     background: #EFF0F2;
-    box-shadow: inset 7px 7px 10px #cbced1, inset -7px -7px 20px white, 7px 7px 10px #cbced1, -7px -7px 10px white;
+    box-shadow: inset 7px 7px 10px #cbced1, inset -7px -7px 20px white;
     overflow: hidden;
 }
 
@@ -385,7 +386,6 @@ main {
     font-weight: 500;
     cursor: pointer;
     outline: none;
-    /* Removes the default focus ring */
 }
 
 /* Style for the coordinate text inside the dropdown */
