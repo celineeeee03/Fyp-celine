@@ -220,27 +220,27 @@ class AutoAnnotateAPIView(APIView):
         ]
         '''
         color_map = {
-            'ambulance': '#FF0000',        # Red
-            'army vehicle': '#008000',     # Green
-            'auto rickshaw': '#0000FF',    # Blue
-            'bicycle': '#FFA500',          # Orange
-            'bus': '#800080',              # Purple
-            'car': '#00CED1',              # Dark Turquoise
-            'garbagevan': '#FFD700',       # Gold
-            'human hauler': '#A52A2A',     # Brown
-            'minibus': '#DC143C',          # Crimson
-            'minivan': '#20B2AA',          # Light Sea Green
-            'motorbike': '#FF69B4',        # Hot Pink
-            'pickup': '#808000',           # Olive
-            'policecar': '#4169E1',        # Royal Blue
-            'rickshaw': '#FF4500',         # Orange Red
-            'scooter': '#6A5ACD',          # Slate Blue
-            'suv': '#2E8B57',              # Sea Green
-            'taxi': '#FFFF00',             # Yellow
-            'three wheelers -CNG-': '#00FF7F', # Spring Green
-            'truck': '#8B0000',            # Dark Red
-            'van': '#4682B4',              # Steel Blue
-            'wheelbarrow': '#708090',      # Slate Gray
+            'ambulance': '#e6194B',        
+            'army vehicle': '#3cb44b',     
+            'auto rickshaw': '#0000FF',    
+            'bicycle': '#FFA500',          
+            'bus': '#911eb4',              
+            'car': '#00CCCC',              
+            'garbagevan': '#FFD700',       
+            'human hauler': '#9A6324',     
+            'minibus': '#893F45',          
+            'minivan': '#008080',          
+            'motorbike': '#C54B8C',        
+            'pickup': '#997A8D',           
+            'policecar': '#4169E1',        
+            'rickshaw': '#BCB88A',         
+            'scooter': '#702963',          
+            'suv': '#013220',              
+            'taxi': '#FDEE00',             
+            'three wheelers -CNG-': '#808000',
+            'truck': '#8B0000',            
+            'van': '#4682B4',              
+            'wheelbarrow': '#708090'    
         }
 
         annotations = []
