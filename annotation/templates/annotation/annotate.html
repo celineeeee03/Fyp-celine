@@ -82,7 +82,7 @@
             <button id="next-img" class="tb-item">
               <i class="bi bi-chevron-right"></i><small>Next</small>
             </button>
-            <div class="dropstart me-1 shadow-lg">
+            <div class="dropstart me-1">
               <button class="tb-item" type="button" id="exportDropdown" data-bs-toggle="dropdown" aria-expanded="false">
                 <i class="bi bi-box-arrow-up"></i> <small>Export</small>
               </button>
@@ -92,7 +92,7 @@
                 <li><a class="dropdown-item" href="#" id="export-coco-zip"><small>COCO</small></a></li>
               </ul>
             </div>
-            <div class="dropstart me-1 shadow-lg">
+            <div class="dropstart me-1">
               <button class="tb-item" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-auto-close="outside">
                 <i class="bi bi-info-circle"></i><small>Report</small>
               </button>
@@ -117,9 +117,10 @@
 
       <main>
         <!-- ======= Canvas =======-->
-        <div class="container-fluid position-relative p-3 workspace">
+        <div class="container-fluid position-relative p-2 workspace">
           <div class="row justify-content-md-center"> 
             <div class="canvas-col">
+              
               <!-- ======= Floating side nav bar on the left =======-->
               <nav class="col-auto d-md-block sidebar">
                 <div class="sidebar-sticky">
@@ -153,26 +154,52 @@
 
               <!-- ======= On the Right =======-->
               <div class="info-col">
-                <!-- ======= Classes and Object bar on the right top =======-->
-                <!-- ======= Annotation Info/Image List Right Bottom =======-->
+                <!-- ======= Annotation Info Right top =======-->
+                <!-- ======= Classes and Object panel on the right bottom =======-->
                 <h2 class="panel-title align-items-center">Annotation Coordinates</h2>
                 <div class="side-panel">
                   <section id="coord-panel" class="panel-box">
-                    {% comment %} <ul id="shapes"></ul> {% endcomment %}
                     <div id="shapes" class="coords-list"></div>
                   </section>
-                  <section id="thumb-panel" class="panel-box">
-                    <header class="thumbs-header">
-                      <h2 class="panel-title align-items-center">Images in Session</h2>
-                    </header>
-                    <div id="image-list" class="thumbs-grid"></div>
-                  </section>
+                  <section id="counts-panel" class="panel-box">
+                    <h2 class="panel-title align-items-center">Classes and Objects</h2>
+                    <div class="counts-tabs">
+                      <button class="c-tab active" data-for="c-img" type="button">This image</button>
+                      <button class="c-tab" data-for="c-all" type="button">All images</button>
+                    </div> 
+                    <div id="c-img" class="counts-pane active">
+                      <div id="counts-current-total" class="muted small" hidden>Total: 0 detected</div>
+                      <ul id="counts-current" class="counts-list"></ul>
+                      <div id="counts-current-empty" class="muted small" hidden>No boxes yet.</div>
+                    </div>
+
+                    <div id="c-all" class="counts-pane">
+                      <div id="counts-all-hint" class="muted small">Counting…</div>
+                      <ul id="counts-all" class="counts-list"></ul>
+                    </div>
+                  </section> 
                 </div>
               </div>
             </div>  
           </div>
-        </div>
-      </main> <!-- ======= End of Main =======-->
+        </div> 
+        <!-- ======= Bottom Dock: Images in Session ======= -->
+        <div id="dock" class="dock" data-collapsed="false" aria-label="Images in session">
+          <div class="dock-header">
+            <button id="dock-toggle" class="dock-toggle" aria-expanded="true" title="Collapse/Expand">
+              <span class="chev" aria-hidden="true"><i class="bi bi-chevron-double-up"></i></span>
+              <span class="label">Images</span>
+            </button>
+            <div class="dock-meta">
+              <span id="dock-count">0</span>
+            </div>
+            <div id="dock-grip" class="dock-grip" title="Drag to resize" aria-hidden="true"></div>
+          </div>
+          <div class="dock-body">
+            <!-- Horizontal rail (virtualized & lazy) -->
+            <div id="thumb-rail" class="thumb-rail" role="listbox" tabindex="0" aria-label="Session thumbnails"></div>
+          </div>
+        </div> <!-- ======= End of Bottom Dock =======--> 
     </div> <!-- ======= End of Site Wrap =======-->
 
     <!-- Safe rendering of image_id -->
