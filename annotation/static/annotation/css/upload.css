@@ -1,12 +1,62 @@
 html,
 body,
-.site-wrap,
 main {
   height: 100vh;
   margin: 0;
   padding: 0;
   background: rgba(var(--inverse-color-rgb), 0.02);
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.site-wrap {
+  position: relative;
+}
+
+/* Breakpoints */
+@media (max-width: 320px) {
+  .upload-section {
+    padding-top: 1.5rem;
+    padding-left: 2rem;
+  }
+
+  .uploader {
+    padding-top: 3rem !important;
+  }
+}
+
+@media (min-width: 768px) {
+  .upload-section {
+    padding-top: 8px;
+    padding-left: 10px;
+  }
+
+  .uploader {
+    padding-top: 16px !important;
+  }
+}
+
+@media (min-width: 1200px) {
+  .upload-section {
+    padding-top: 12px;
+    padding-left: 16px;
+  }
+
+  .uploader {
+    padding-top: 25px !important;
+  }
+}
+
+@media (min-width: 1920px) {
+  .upload-section {
+    padding-top: 24px;
+    padding-left: 38px;
+  }
+
+  .uploader {
+    padding-top: 65px !important;
+  }
 }
 
 /* Return Home Button */
@@ -16,7 +66,7 @@ main {
 }
 
 .home-btn,
-.home-btn:hover{
+.home-btn:hover {
   background-color: #565656 !important;
   color: var(--bs-white) !important;
 }
@@ -34,8 +84,7 @@ main {
 .upload-wrapper {
   box-sizing: border-box;
   background: #EFF0F2;
-  box-shadow: 14px 14px 20px #cbced1,
-    -14px -14px 20px #F7FAFE;
+  box-shadow: 14px 14px 20px #cbced1, -14px -14px 20px #F7FAFE;
 }
 
 .upload-form {
@@ -64,7 +113,7 @@ main {
 .drop-text {
   color: #565656;
   margin: 0;
-  transition:box-shadow 0.6s cubic-bezier(.79,.21,.06,.81);
+  transition: box-shadow 0.6s cubic-bezier(.79, .21, .06, .81);
   letter-spacing: 1px;
 }
 
@@ -76,7 +125,7 @@ main {
 .drop-area:hover {
   transform: scale(0.98);
   background-color: #EFF0F2;
-   box-shadow: 2px 2px 2px #cbced1,
+  box-shadow: 2px 2px 2px #cbced1,
     -2px -2px 2px white;
 }
 
@@ -90,6 +139,36 @@ main {
     inset -6px -6px 6px white;
 }
 
+.progress_area .progress_bar {
+  height: 6px;
+  width: 100%;
+  background: #cbced1;
+  margin-bottom: 4px;
+  border-radius: 50px;
+}
+
+.progress_bar .progress {
+  height: 100%;
+  width: 0%;
+  background: #077dfe;
+  border-radius: inherit;
+  animation: animate 2.5s ease-in;
+}
+
+@keyframes animate {
+  0% {
+    filter: hue-rotate(180deg);
+  }
+
+  50% {
+    transform: hue-rotate(90deg);
+  }
+
+  100% {
+    filter: hue-rotate(0deg);
+  }
+}
+
 .progress_area {
   display: flex;
   flex-direction: column;
@@ -101,7 +180,7 @@ main {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   box-shadow: 6px 6px 6px #cbced1,
-              -6px -6px 6px white;
+    -6px -6px 6px white;
   border-radius: 8px;
 }
 
@@ -115,9 +194,36 @@ main {
   scrollbar-gutter: stable both-edges;
   overscroll-behavior: contain;
   box-shadow: inset 6px 6px 6px #cbced1,
-              inset -6px -6px 6px white;
+    inset -6px -6px 6px white;
   border-radius: 8px;
   background-color: #EFF0F2;
+}
+
+.uploaded_area .img_details .delete-btn {
+  font-size: 20px !important;
+}
+
+.uploaded_area .img_details .size {
+    font-size: 12px;
+    color: #777;
+}
+
+.uploaded_area::-webkit-scrollbar {
+    width: 5px;
+}
+
+.uploaded_area::-webkit-scrollbar-track {
+    background: var(--bs-white);
+    border-radius: 10px;
+}
+
+.uploaded_area::-webkit-scrollbar-thumb {
+    background: #cbced1;
+    border-radius: 10px;
+}
+
+.uploaded_area::-webkit-scrollbar-thumb:hover {
+    background: #777;
 }
 
 .progress_area .row,
@@ -159,6 +265,7 @@ main {
 
 /* Firefox */
 @supports (scrollbar-width: thin) {
+
   .progress_area,
   .uploaded_area {
     scrollbar-width: thin;
@@ -171,9 +278,9 @@ main {
   display: flex;
   gap: 10px;
   justify-content: space-between;
-  /* justify-content: center; */
 }
 
+/* Pop-up modal */
 #btnCloseModal,
 #clearBtn,
 #uploadBtn {
@@ -193,13 +300,17 @@ main {
   justify-content: center;
   align-items: center;
   z-index: 1000;
+  backdrop-filter: blur(5px);
 }
 
 .modal-content {
   background: #f5f5f5;
   padding: 30px 40px;
   border-radius: 20px;
-  box-shadow: 8px 8px 16px #cbced1, -8px -8px 16px #fff;
+  box-shadow: -7px -7px 20px 0px #fff9,
+              -4px -4px 5px 0px #fff9,
+              7px 7px 20px 0px #0002,
+              4px 4px 5px 0px #0001;
   text-align: center;
   width: 90%;
   max-width: 400px;
@@ -211,15 +322,13 @@ main {
 }
 
 #btnCloseModal {
-  background-color: #565656 !important;
-  color: var(--bs-white) !important;
   cursor: pointer;
 }
 
 #btnOnlyImage,
 #btnUploadDataset {
-  color: #565656;
-  background-color: #dbeafe !important;
+  background-color: #565656 !important;
+  color: var(--bs-white) !important;
   cursor: pointer;
 }
 

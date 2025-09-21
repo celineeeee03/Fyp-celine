@@ -40,6 +40,7 @@ const postUploadModal = document.getElementById("postUploadModal");
 const OnlyImageBtn = document.getElementById("btnOnlyImage");
 const UploadDatasetBtn = document.getElementById("btnUploadDataset");
 const btnCloseModal = document.getElementById("btnCloseModal");
+const datasetInput = document.getElementById("datasetInput");
 
 // state
 const activeUploads = new Map();     
@@ -203,7 +204,7 @@ uploadBtn.addEventListener("click", (e) => {
 });
 
 btnOnlyImage.addEventListener("click", () => {
-  const targetId = lastUploadedId || uploadedIds[0];
+  const targetId = uploadedIds[0];
   if (!targetId) { alert("No uploaded images yet."); return; }
   window.location.href = `/annotate/${targetId}/`;
 });
@@ -215,6 +216,16 @@ postUploadModal.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !postUploadModal.hidden) postUploadModal.hidden = true;
+});
+
+// Click "Upload Dataset" -> open file picker
+UploadDatasetBtn.addEventListener("click", () => datasetInput.click());
+
+// When a .zip is chosen -> import it
+datasetInput.addEventListener("change", () => {
+  const file = datasetInput.files[0];
+  if (!file) return;
+  importDatasetZip(file);
 });
 
 // ---------- browse / drag-drop ----------
@@ -262,6 +273,9 @@ function resetUploader() {
   uploadBtn.disabled = true;
   uploadBtn.hidden = true; 
   clearBtn.hidden = true;
+
+  // 6) reload the current page 
+    window.location.reload();
 }
 
 clearBtn.addEventListener("click", (e) => {
@@ -308,6 +322,7 @@ function handleDeleteClick(e) {
   if (uploadedIds.length === 0) {
     uploadBtn.disabled = true;
     uploadBtn.hidden = true;
+    window.location.reload();
   }
   if (activeUploads.size === 0 && !progressArea.querySelector(".row") && !uploadedArea.querySelector(".row")) {
     clearBtn.hidden = true;
@@ -320,7 +335,7 @@ function handleDeleteClick(e) {
 progressArea.addEventListener("click", handleDeleteClick);
 uploadedArea.addEventListener("click", handleDeleteClick);
 
-// ---------- Helper for upload ----------
+// ---------- Helper for upload images ----------
 function startUpload({ file, fileId, name, size, previewUrl }) {
   const fd = new FormData();
   fd.append("image", file);                 
@@ -380,19 +395,65 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
   xhr.send(fd);
 }
 
-// ---------- submit (XHR with progress) ---------- Removed 
-// form.addEventListener("submit", (e) => {
-//   e.preventDefault();
+// ---------- Import dataset (XHR) ---------- 
+function importDatasetZip(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  // optional:
+  // fd.append("format", "yolo"); // or "coco" – otherwise backend auto-detects
+  fd.append("overwrite", "true");
 
-//   if (ONLY_REDIRECT_WHEN_ALL_DONE && activeUploads.size > 0) {
-//     alert("Please wait for uploads to finish.");
-//     return;
-//   }
-//   const targetId = uploadedIds.length === 1 ? uploadedIds[0] : lastUploadedId;
-//   if (!targetId) {
-//     alert("No uploaded images yet.");
-//     return;
-//   }
-//   // **CHANGE**: Instead of redirecting, just show the modal.
-//   postUploadModal.hidden = false;
-// });
+  // show a row for the ZIP itself
+  const fileId = `dataset_${Date.now()}`;
+  const name = file.name;
+  const size = formatFileSize(file.size);
+  upsertProgressRow({ fileId, name, percent: 0, size, phase: "Importing dataset" });
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/import-dataset/");
+  xhr.setRequestHeader("X-CSRFToken", getCSRFToken());
+
+  xhr.upload.onprogress = (e) => {
+    if (!e.lengthComputable) return;
+    const pct = Math.round((e.loaded / e.total) * 100);
+    upsertProgressRow({ fileId, name, percent: pct, size: formatFileSize(e.total), phase: "Uploading ZIP" });
+  };
+
+  xhr.onload = () => {
+    try {
+      const res = JSON.parse(xhr.responseText || "{}");
+      if (xhr.status >= 200 && xhr.status < 300 && res.status === "success") {
+        // The API returns all images for this session (including any you uploaded individually)
+        const ids = Array.isArray(res.imported_ids) ? res.imported_ids : [];
+        const firstId = res.first_image_id || ids[0];
+
+        // Persist the batch for the annotator's thumb list
+        localStorage.setItem("imageSet", JSON.stringify(ids));
+
+        // Keep the page-level state consistent with your "Images Only" flow
+        uploadedIds.length = 0;
+        uploadedIds.push(...ids);
+        lastUploadedId = firstId || ids[ids.length - 1] || null;
+
+        upsertProgressRow({ fileId, name, percent: 100, size, phase: "Imported" });
+
+        // Close modal and go annotate
+        postUploadModal.hidden = true;
+        if (firstId) window.location.href = `/annotate/${firstId}/`;
+      } else {
+        upsertProgressRow({ fileId, name, percent: 0, size, error: true, phase: "Failed" });
+        alert(res.error || res.message || "Import failed.");
+      }
+    } catch {
+      upsertProgressRow({ fileId, name, percent: 0, size, error: true, phase: "Failed" });
+      alert("Invalid response from server.");
+    }
+  };
+
+  xhr.onerror = () => {
+    upsertProgressRow({ fileId, name, percent: 0, size, error: true, phase: "Failed" });
+    alert("Network error while importing dataset.");
+  };
+
+  xhr.send(fd);
+}

@@ -5,8 +5,10 @@ __pycache__/
 *.pyo
 *.pyd
 db.sqlite3
-*.pt
 *.onnx
 *.log
 *.sqlite3
+*.pt
 /yolov8*.pt
+best.pt
+*.sqlite3
