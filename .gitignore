@@ -12,3 +12,15 @@ db.sqlite3
 /yolov8*.pt
 best.pt
 *.sqlite3
+
+images/
+labels/
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.webp
+*.txt   
+
+**/migrations/
+!**/migrations/__init__.py
