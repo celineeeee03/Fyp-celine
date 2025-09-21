@@ -13,7 +13,7 @@ from rest_framework import status, parsers
 
 from .models import * 
 
-### FOR UPLOAD DATASETS FUNCTION FILES ### (Last modified by Celine)
+### FOR UPLOAD DATASETS FUNCTION FILES ###
 
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 MAX_FILES_IN_ZIP = 5000           # guard-rail; tune to your needs
