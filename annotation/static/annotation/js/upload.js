@@ -39,6 +39,7 @@ const uploadedArea = document.querySelector(".uploaded_area");
 const postUploadModal = document.getElementById("postUploadModal");
 const OnlyImageBtn = document.getElementById("btnOnlyImage");
 const UploadDatasetBtn = document.getElementById("btnUploadDataset");
+const AddAnnotationBtn = document.getElementById("btnAddAnnotation");
 const btnCloseModal = document.getElementById("btnCloseModal");
 const datasetInput = document.getElementById("datasetInput");
 
@@ -179,6 +180,60 @@ async function queueFiles(files) {
   }
 }
 
+// ------- PRE-UPLOAD MODAL WIRING -------
+const preUploadModal   = document.getElementById("preUploadModal");
+const btnPickFiles     = document.getElementById("btnPickFiles");
+const btnPickFolder    = document.getElementById("btnPickFolder");
+const btnClosePreModal = document.getElementById("btnClosePreModal");
+
+// open/close helpers
+function openPreUploadModal()  { preUploadModal.hidden = false; }
+function closePreUploadModal() { preUploadModal.hidden = true;  }
+
+// Show the choice modal when clicking the drop area
+dropArea.addEventListener("click", (e) => {
+  e.preventDefault();
+  openPreUploadModal();
+});
+
+// Keyboard: ESC closes
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !preUploadModal.hidden) closePreUploadModal();
+});
+
+// Click backdrop to close
+preUploadModal.addEventListener("click", (e) => {
+  if (e.target === preUploadModal) closePreUploadModal();
+});
+btnClosePreModal.addEventListener("click", closePreUploadModal);
+
+// Switch input → "Select images" (multiple files, NOT folder)
+btnPickFiles.addEventListener("click", () => {
+  // Remove folder attributes
+  fileInput.removeAttribute("webkitdirectory");
+  fileInput.removeAttribute("directory");
+  // keep multiple file selection
+  fileInput.multiple = true;
+  // reset + open
+  try { fileInput.value = ""; } catch {}
+  closePreUploadModal();
+  fileInput.click();
+});
+
+// Switch input → "Select folder" (folder picker)
+btnPickFolder.addEventListener("click", () => {
+  // Enable folder mode
+  fileInput.setAttribute("webkitdirectory", "");
+  fileInput.setAttribute("directory", "");
+  // multiple is ignored in folder mode but keep it set
+  fileInput.multiple = true;
+  // reset + open
+  try { fileInput.value = ""; } catch {}
+  closePreUploadModal();
+  fileInput.click();
+});
+
+
 // ---------- Pop up Modal ----------
 // open/close the custom modal
 function openPostUploadModal() {
@@ -219,7 +274,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Click "Upload Dataset" -> open file picker
-UploadDatasetBtn.addEventListener("click", () => datasetInput.click());
+//UploadDatasetBtn.addEventListener("click", () => datasetInput.click());
 
 // When a .zip is chosen -> import it
 datasetInput.addEventListener("change", () => {
@@ -229,7 +284,7 @@ datasetInput.addEventListener("change", () => {
 });
 
 // ---------- browse / drag-drop ----------
-dropArea.addEventListener("click", () => fileInput.click());
+//dropArea.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => {
   queueFiles(fileInput.files);
 });
@@ -410,7 +465,7 @@ function importDatasetZip(file) {
   upsertProgressRow({ fileId, name, percent: 0, size, phase: "Importing dataset" });
 
   const xhr = new XMLHttpRequest();
-  xhr.open("POST", "/api/import-dataset/");
+  xhr.open("POST", "/import-dataset/");
   xhr.setRequestHeader("X-CSRFToken", getCSRFToken());
 
   xhr.upload.onprogress = (e) => {
@@ -457,3 +512,5 @@ function importDatasetZip(file) {
 
   xhr.send(fd);
 }
+
+
