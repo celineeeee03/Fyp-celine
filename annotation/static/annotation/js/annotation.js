@@ -3,6 +3,7 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
 
+
 let startX = 0;
 let startY = 0;
 let drawing = false;
@@ -763,22 +764,23 @@ function getAllAnnotationsFromCanvas() {
 }
 
 // -----Save annotations to backend----
+
 async function saveAnnotations(imageId, annotations) {
-    const res = await fetch("/save-annotations/", {
-        method: "POST",
-        headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": getCookie("csrftoken"),
-        },
-        body: JSON.stringify({
-        image_id: imageId,
-        annotations: Array.isArray(annotations) ? annotations : [], // force list
-        }),
-    });
-    if (!res.ok) {
-        const txt = await res.text();
-        throw new Error(`Failed to save annotations for image ${imageId}: ${txt}`);
-    }
+  const res = await fetch("/save-annotations/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken"),
+    },
+    body: JSON.stringify({
+      image_id: imageId,
+      annotations: Array.isArray(annotations) ? annotations : [], // force list
+    }),
+  });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`Failed to save annotations for image ${imageId}: ${txt}`);
+  }
 }
 
 // -----Export annotations after saving-----
