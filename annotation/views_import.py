@@ -270,5 +270,5 @@ class ImportDatasetZipAPIView(APIView):
             "annotations_imported": boxes,
             "session_id": sid,
             "imported_ids": imported_ids,         
-            "first_image_id": first_image_id,     
+            "first_image_id": first_image_id,
         }, status=200)
