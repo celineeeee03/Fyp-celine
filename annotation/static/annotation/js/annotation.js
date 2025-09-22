@@ -19,6 +19,12 @@ let panStart = { x: 0, y: 0 };
 let currentTool = 'cursor';  
 let view = { scale: 1, panX: 0, panY: 0 };
 const MIN_SCALE = 0.25, MAX_SCALE = 6, SCALE_STEP = 1.25;
+let selectedShapeIndex = -1;
+let isResizing = false;
+let isMoving = false;
+let resizeHandle = ''; 
+const handleSize = 8;
+
 
 
 // -----Helpers to set up tools on the sidebar-----
@@ -153,7 +159,6 @@ async function loadImageAndAnnotations() {
 
 // -----Mouse Events for Manual Bounding Box Drawing and Related Features-----
 canvas.addEventListener('mousedown', (e) => {
-
     // Handle PAN (move icon)
     if (currentTool === 'pan'){
         panning = true;
@@ -164,31 +169,59 @@ canvas.addEventListener('mousedown', (e) => {
     }
 
     // Allow manual bounding box drawing by clicking on the bbox icon
-    if (currentTool !== 'bbox') return;
-    drawing = true;
+    if (currentTool === 'bbox') {
+        drawing = true;
+    
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+    
+        const canvasClickX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
+        const canvasClickY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
+    
+        // Convert to original image coordinates by dividing by the scale
+        startX = canvasClickX / imageScaleX;
+        startY = canvasClickY / imageScaleY;
+    
+        const selectedClass = document.getElementById('vehicle-class').value;
+        shapes.push({
+            x: startX, y: startY, w: 0, h: 0,
+            label: selectedClass, 
+            color: (classColors[selectedClass?.toLowerCase()] || currentColor),
+            source: "manual"
+        });
+        return;
+    }
 
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
+    // --- LOGIC for moving and resizing ---
+    if (currentTool === 'cursor' && highlightedIndex !== -1) {
+        selectedShapeIndex = highlightedIndex;
+        const shape = shapes[selectedShapeIndex];
+        const rect = canvas.getBoundingClientRect();
+        
+        // Convert mouse coordinates to canvas coordinates
+        const mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+        const mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+        
+        const handle = getHandle(mouseX, mouseY, shape);
 
-    const canvasClickX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
-    const canvasClickY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
+        if (handle) {
+            isResizing = true;
+            resizeHandle = handle;
+        } else {
+            // Check if inside the box to start moving
+            const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+            const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+            const drawW = shape.w * imageScaleX;
+            const drawH = shape.h * imageScaleY;
 
-    // Convert to original image coordinates by dividing by the scale
-    startX = canvasClickX / imageScaleX;
-    startY = canvasClickY / imageScaleY;
-
-    // Subtract the offset to get image-relative coordinates
-    // startX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
-    // startY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
-
-    const selectedClass = document.getElementById('vehicle-class').value;
-    shapes.push({
-        x: startX, y: startY, w: 0, h: 0,
-        label: selectedClass, 
-        color: (classColors[selectedClass?.toLowerCase()] || currentColor),
-        source: "manual"
-    });
+            if (mouseX > drawX && mouseX < drawX + drawW && mouseY > drawY && mouseY < drawY + drawH) {
+                isMoving = true;
+                startX = mouseX;
+                startY = mouseY;
+            }
+        }
+    }
 });
 
 // Update mousemove
@@ -229,11 +262,67 @@ canvas.addEventListener('mousemove', (e) => {
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
-    const canvasMouseX = (e.clientX - rect.left) * scaleX;
-    const canvasMouseY = (e.clientY - rect.top) * scaleY;
+    const mouseX = (e.clientX - rect.left) * scaleX;
+    const mouseY = (e.clientY - rect.top) * scaleY;
 
+    // --- LOGIC FOR RESIZING ---
+    if (isResizing) {
+        const shape = shapes[selectedShapeIndex];
+        const imageMouseX = (mouseX - canvasOffsetX) / imageScaleX;
+        const imageMouseY = (mouseY - canvasOffsetY) / imageScaleY;
+
+        const oldX = shape.x;
+        const oldY = shape.y;
+        const oldW = shape.w;
+        const oldH = shape.h;
+
+        switch (resizeHandle) {
+            case 'bottom-right':
+                shape.w = imageMouseX - oldX;
+                shape.h = imageMouseY - oldY;
+                break;
+            case 'bottom-left':
+                shape.w = (oldX + oldW) - imageMouseX;
+                shape.h = imageMouseY - oldY;
+                shape.x = imageMouseX;
+                break;
+            case 'top-right':
+                shape.w = imageMouseX - oldX;
+                shape.h = (oldY + oldH) - imageMouseY;
+                shape.y = imageMouseY;
+                break;
+            case 'top-left':
+                shape.w = (oldX + oldW) - imageMouseX;
+                shape.h = (oldY + oldH) - imageMouseY;
+                shape.x = imageMouseX;
+                shape.y = imageMouseY;
+                break;
+        }
+        drawAll();
+        return;
+    }
+
+    // --- LOGIC FOR MOVING ---
+    if (isMoving) {
+        const shape = shapes[selectedShapeIndex];
+        const dx = (mouseX - startX) / imageScaleX;
+        const dy = (mouseY - startY) / imageScaleY;
+
+        shape.x += dx;
+        shape.y += dy;
+
+        startX = mouseX;
+        startY = mouseY;
+
+        drawAll();
+        return;
+    }
+
+    // --- LOGIC FOR HOVER DETECTION AND CURSOR CHANGE ---
     let foundIndex = -1;
-    let hoveringDelete = false;
+    let newCursor = 'default';
+    if (currentTool === 'bbox') newCursor = 'crosshair';
+    if (currentTool === 'pan') newCursor = 'grab';
 
     for (let i = shapes.length - 1; i >= 0; i--) {
         const shape = shapes[i];
@@ -242,34 +331,26 @@ canvas.addEventListener('mousemove', (e) => {
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
 
-        const buttonSize = 20;
-        const hoverPadding = buttonSize; 
-
-        if (canvasMouseX >= drawX - hoverPadding && canvasMouseX <= drawX + drawW + hoverPadding &&
-            canvasMouseY >= drawY - hoverPadding && canvasMouseY <= drawY + drawH + hoverPadding) {
+        if (mouseX >= drawX - handleSize && mouseX <= drawX + drawW + handleSize &&
+            mouseY >= drawY - handleSize && mouseY <= drawY + drawH + handleSize) {
             
             foundIndex = i;
-
-            const buttonX = drawX + drawW - (buttonSize / 2);
-            const buttonY = drawY - (buttonSize / 2);
-            const distance = Math.sqrt(Math.pow(canvasMouseX - buttonX, 2) + Math.pow(canvasMouseY - buttonY, 2));
-            if (distance <= buttonSize / 2) {
-                hoveringDelete = true;
+            
+            // Check for handle hover first
+            const handle = getHandle(mouseX, mouseY, shape);
+            if (currentTool === 'cursor') {
+                if (handle === 'top-left' || handle === 'bottom-right') newCursor = 'nwse-resize';
+                else if (handle === 'top-right' || handle === 'bottom-left') newCursor = 'nesw-resize';
+                else if (mouseX > drawX && mouseX < drawX + drawW && mouseY > drawY && mouseY < drawY + drawH) {
+                    newCursor = 'move';
+                }
             }
-
             break;
         }
     }
-
-    if (hoveringDelete) {
-        canvas.style.cursor = 'pointer';
-    } else {
-        canvas.style.cursor =
-            currentTool === 'bbox' ? 'crosshair' :
-            currentTool === 'pan' ? 'grab' :
-            'default';
-    }
-
+    canvas.style.cursor = newCursor;
+    
+    // Update highlighting
     if (highlightedIndex !== foundIndex) {
         highlightedIndex = foundIndex;
         drawAll();
@@ -294,14 +375,35 @@ canvas.addEventListener('mouseup', async() => {
         drawing = false;
         updateShapeList();
         renderCountsCurrent();
-        // try { await saveAnnotations(); } catch (e) { console.warn(e); }
+        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
+    }
+    
+    // --- LOGIC for finalizing move/resize ---
+    if (isResizing || isMoving) {
+        // Normalize box if width/height is negative
+        const shape = shapes[selectedShapeIndex];
+        if (shape.w < 0) {
+            shape.x += shape.w;
+            shape.w = -shape.w;
+        }
+        if (shape.h < 0) {
+            shape.y += shape.h;
+            shape.h = -shape.h;
+        }
+
+        isResizing = false;
+        isMoving = false;
+        selectedShapeIndex = -1;
+        
+        updateShapeList();
+        renderCountsCurrent();
         try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
     }
 });
 
 canvas.addEventListener('click', async (e) => {
-
-    if (highlightedIndex === -1 || drawing || panning) return;
+    // Prevent click actions during other operations
+    if (highlightedIndex === -1 || drawing || panning || isMoving || isResizing) return;
 
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -327,7 +429,6 @@ canvas.addEventListener('click', async (e) => {
 
         drawAll(); 
         updateShapeList(); 
-        // try { await saveAnnotations(); } catch (err) { console.warn(err); }
         try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
     }
 });
@@ -344,7 +445,16 @@ function drawAll() {
         if (index === highlightedIndex) {
             ctx.strokeStyle = '#FFFF00'; 
             ctx.lineWidth = 4;
-
+            
+            // --- DRAW RESIZE HANDLES ---
+            ctx.fillStyle = '#FFFF00';
+            const halfHandle = handleSize / 2;
+            ctx.fillRect(drawX - halfHandle, drawY - halfHandle, handleSize, handleSize);
+            ctx.fillRect(drawX + drawW - halfHandle, drawY - halfHandle, handleSize, handleSize);
+            ctx.fillRect(drawX - halfHandle, drawY + drawH - halfHandle, handleSize, handleSize);
+            ctx.fillRect(drawX + drawW - halfHandle, drawY + drawH - halfHandle, handleSize, handleSize);
+            
+            // --- DRAW DELETE BUTTON ---
             const buttonSize = 20;
             const buttonX = drawX + drawW - (buttonSize / 2);
             const buttonY = drawY - (buttonSize / 2);
@@ -765,6 +875,22 @@ function getAllAnnotationsFromCanvas() {
 
 // -----Save annotations to backend----
 
+// ----- NEW HELPER FUNCTION for move/resize -----
+function getHandle(mouseX, mouseY, shape) {
+    const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+    const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+    const drawW = shape.w * imageScaleX;
+    const drawH = shape.h * imageScaleY;
+
+    if (Math.abs(mouseX - drawX) < handleSize && Math.abs(mouseY - drawY) < handleSize) return 'top-left';
+    if (Math.abs(mouseX - (drawX + drawW)) < handleSize && Math.abs(mouseY - drawY) < handleSize) return 'top-right';
+    if (Math.abs(mouseX - drawX) < handleSize && Math.abs(mouseY - (drawY + drawH)) < handleSize) return 'bottom-left';
+    if (Math.abs(mouseX - (drawX + drawW)) < handleSize && Math.abs(mouseY - (drawY + drawH)) < handleSize) return 'bottom-right';
+    
+    return null;
+}
+
+
 async function saveAnnotations(imageId, annotations) {
   const res = await fetch("/save-annotations/", {
     method: "POST",
@@ -774,7 +900,7 @@ async function saveAnnotations(imageId, annotations) {
     },
     body: JSON.stringify({
       image_id: imageId,
-      annotations: Array.isArray(annotations) ? annotations : [], // force list
+      annotations: Array.isArray(annotations) ? annotations : [], 
     }),
   });
   if (!res.ok) {
