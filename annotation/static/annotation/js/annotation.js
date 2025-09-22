@@ -1,13 +1,16 @@
+// -----Global Vars-----
 const image = document.getElementById('image-to-annotate');
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
-
-
+const MIN_SCALE = 0.25, MAX_SCALE = 6, SCALE_STEP = 1.25;
+const handleSize = 8;
 
 let startX = 0;
 let startY = 0;
 let drawing = false;
 let shapes = [];
+let historyState = [];
+let historyIndex = -1;
 let undoStack = [];
 let canvasOffsetX = 0;
 let canvasOffsetY = 0;
@@ -18,13 +21,10 @@ let panning = false;
 let panStart = { x: 0, y: 0 };
 let currentTool = 'cursor';  
 let view = { scale: 1, panX: 0, panY: 0 };
-const MIN_SCALE = 0.25, MAX_SCALE = 6, SCALE_STEP = 1.25;
 let selectedShapeIndex = -1;
 let isResizing = false;
 let isMoving = false;
 let resizeHandle = ''; 
-const handleSize = 8;
-
 
 
 // -----Helpers to set up tools on the sidebar-----
@@ -143,6 +143,10 @@ async function loadImageAndAnnotations() {
                 shapes = [];
             }
 
+            historyState = [];
+            historyIndex = -1;
+
+            saveHistoryState();
             drawAll();
             updateShapeList();
             renderCountsCurrent();
@@ -374,8 +378,8 @@ canvas.addEventListener('mouseup', async() => {
     if (drawing) {
         drawing = false;
         updateShapeList();
-        renderCountsCurrent();
-        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
+        saveHistoryState();
+        await ensureSaved();
     }
     
     // --- LOGIC for finalizing move/resize ---
@@ -397,7 +401,8 @@ canvas.addEventListener('mouseup', async() => {
         
         updateShapeList();
         renderCountsCurrent();
-        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
+        saveHistoryState();
+        await ensureSaved();
     }
 });
 
@@ -429,7 +434,8 @@ canvas.addEventListener('click', async (e) => {
 
         drawAll(); 
         updateShapeList(); 
-        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
+        saveHistoryState();
+        await ensureSaved();
     }
 });
 
@@ -522,9 +528,20 @@ function updateShapeList() {
 }
 
 // -----Undo/Redo/Reset/... functionalities on the top nav bar & sidebar-----
+function saveHistoryState() {
+    if (historyIndex < historyState.length - 1) {
+        historyState = historyState.slice(0, historyIndex + 1);
+    }
+    // Create a deep copy of the shapes array
+    const shapeArr = JSON.parse(JSON.stringify(shapes));
+    historyState.push(shapeArr);
+    historyIndex++;
+}
+
 function undo() {
-    if (shapes.length > 0) {
-        undoStack.push(shapes.pop());
+    if (historyIndex > 0) {
+        historyIndex--;
+        shapes = JSON.parse(JSON.stringify(historyState[historyIndex]));
         drawAll();
         updateShapeList();
         renderCountsCurrent();
@@ -532,8 +549,9 @@ function undo() {
 }
 
 function redo() {
-    if (undoStack.length > 0) {
-        shapes.push(undoStack.pop());
+    if (historyIndex < historyState.length - 1) {
+        historyIndex++;
+        shapes = JSON.parse(JSON.stringify(historyState[historyIndex]));
         drawAll();
         updateShapeList();
         renderCountsCurrent();
@@ -541,10 +559,12 @@ function redo() {
 }
 
 function clear(){
-    if (shapes.length > 0 || undoStack.length > 0) {
+    if (shapes.length > 0) {
         shapes.length = 0; 
+        historyState.length = 0;
         drawAll(); 
         updateShapeList(); 
+        saveHistoryState();
         renderCountsCurrent();
     }
 }
@@ -628,7 +648,9 @@ async function batchAutoAnnotate() {
                 })));
                 drawAll();
                 updateShapeList();
+                updateShapeList();
                 renderCountsCurrent();
+                await ensureSaved();
 
                 // If user is looking at the ALL tab, keep totals fresh
                 if (document.querySelector('#c-all.counts-pane.active')) {
@@ -659,13 +681,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     const nextBtn = document.getElementById('next-img');
     const prevBtn = document.getElementById('prev-img');
 
-    if (undoBtn) undoBtn.addEventListener('click', undo);
-    if (redoBtn) redoBtn.addEventListener('click', redo);
+    if (undoBtn) undoBtn.addEventListener('click', async () => {
+        undo();
+        await ensureSaved();
+    });
+    if (redoBtn) redoBtn.addEventListener('click', async () => {
+        redo();
+        await ensureSaved();
+    });
     if (resetBtn) resetBtn.addEventListener('click', async () => {
         clear();
         resetView(); 
-        // try { await saveAnnotations(); } catch(e){ console.warn(e); }
-        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
+        await ensureSaved();
     });
 
     if (!localStorage.getItem('imageSet')) {
@@ -802,7 +829,9 @@ async function gotoImage(newId, navMeta){
     // Reset in-memory state for *this* view only
     window.imageId = newId;
     shapes = [];
-    undoStack = [];
+    // undoStack = [];
+    historyState = [];
+    historyIndex = -1
     highlightedIndex = -1;
     view = { scale: 1, panX: 0, panY: 0 };
     applyViewport();
@@ -844,6 +873,7 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
         
         drawAll();
         updateShapeList();
+        saveHistoryState();
         renderCountsCurrent();
         if (document.querySelector('#c-all.counts-pane.active')) {
             requestAnimationFrame(renderCountsAll);
@@ -873,8 +903,6 @@ function getAllAnnotationsFromCanvas() {
     }));
 }
 
-// -----Save annotations to backend----
-
 // ----- NEW HELPER FUNCTION for move/resize -----
 function getHandle(mouseX, mouseY, shape) {
     const drawX = (shape.x * imageScaleX) + canvasOffsetX;
@@ -890,7 +918,7 @@ function getHandle(mouseX, mouseY, shape) {
     return null;
 }
 
-
+// -----Save annotations to backend----
 async function saveAnnotations(imageId, annotations) {
   const res = await fetch("/save-annotations/", {
     method: "POST",
@@ -1180,8 +1208,8 @@ window.deleteImageFromSession = deleteImageFromSession;
             if (e.target.closest('.opt')) return;
             SELECT(idx);
         });
-        li.querySelector('.opt.sel') .addEventListener('click', (e) => { e.stopPropagation(); SELECT(idx); });
-        li.querySelector('.opt.prev').addEventListener('click', async(e) => { e.stopPropagation(); await ensureSaved(); await loadImageAndAnnotations(); PREVIEW_IMAGE(id); });
+        li.querySelector('.opt.sel') .addEventListener('click', async (e) => { e.stopPropagation(); SELECT(idx); });
+        li.querySelector('.opt.prev').addEventListener('click', async (e) => { e.stopPropagation(); await ensureSaved(); await loadImageAndAnnotations(); PREVIEW_IMAGE(id); });
         // ---- delete image ----
         li.querySelector('.opt.del').addEventListener('click', async (e) => {
             e.stopPropagation();
@@ -1190,6 +1218,7 @@ window.deleteImageFromSession = deleteImageFromSession;
             window.imageSet = (JSON.parse(localStorage.getItem('imageSet') || '[]')).map(String);
             if (typeof renderDock === 'function') renderDock();
             if (typeof updateDockActive === 'function') updateDockActive();
+            await ensureSaved();
         });
 
         rail.appendChild(li);
