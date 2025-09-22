@@ -24,7 +24,7 @@ main {
     z-index: 1;
     background: #EFF0F2 !important;
     color: #565656 !important;
-    box-shadow: 2px 2px 4px #cbced1, 4px 4px 8px #F7FAFE;
+    box-shadow: 2px 2px 2px #cbced1, 4px 4px 8px #F7FAFE;
 }
 
 .toolbar .tb-item {
@@ -77,10 +77,10 @@ main {
     padding: 1rem 0;
     background: var(--bs-secondary);
     backdrop-filter: blur(20px);
-    box-shadow: -7px -7px 20px 0px #fff9,
-        -4px -4px 5px 0px #fff9,
-        7px 7px 20px 0px #0002,
-        4px 4px 5px 0px #0001;
+    box-shadow: -2px -2px 12px 0px #fff9,
+                -4px -4px 5px 0px #fff9,
+                2px 2px 2px 0px #0002,
+                4px 4px 5px 0px #0001;
     top: calc(var(--toolbar-h, 56px) + 1rem);
     height: auto;
     width: auto;
@@ -282,11 +282,8 @@ main {
 #image-container {
     position: relative;
     width: 100vw;
-    /* Width is 100% of the viewport width */
     max-width: 1080px;
-    /* But it won't grow larger than 1080px */
     aspect-ratio: 16 / 9;
-    /* Maintain a 16:9 aspect ratio */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -294,7 +291,8 @@ main {
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     background: #EFF0F2;
-    box-shadow: inset 7px 7px 10px #cbced1, inset -7px -7px 20px white;
+    box-shadow: inset 7px 7px 10px #cbced1, 
+                inset -2px -2px 20px #cbced1;
     overflow: hidden;
 }
 
@@ -323,11 +321,12 @@ main {
     flex-shrink: 0;
     width: auto;
     padding: 1rem;
-    background: #0001;
+    background: #fff;
     backdrop-filter: blur(20px);
-    box-shadow: inset 6px 6px 6px #cbced1,
-        inset -6px -6px 6px white;
-    -webkit-backdrop-filter: blur(20px);
+    /* box-shadow: inset 3px 3px 8px #cbced1,
+                inset -6px -6px 8px white; */
+    box-shadow: 2px 2px 2px #cbced1,
+                -2px -2px 2px #cbced1;
     border-radius: 8px;
     padding-top: 1rem;
     display: flex !important;
@@ -346,7 +345,7 @@ main {
     background: #EFF0F2;
     border-radius: 12px;
     padding: 10px;
-    box-shadow: 6px 6px 6px #cbced1,
+    box-shadow: 2px 2px 6px #cbced1,
         -6px -6px 6px white;
     flex-direction: column;
     min-height: 0;
