@@ -6,6 +6,7 @@ from .models import Annotation, UploadedImage
 from .serializers import*
 from django.shortcuts import get_object_or_404
 from django.shortcuts import render
+from django.shortcuts import get_list_or_404
 from rest_framework.permissions import AllowAny
 from rest_framework.parsers import MultiPartParser
 from ultralytics import YOLO
@@ -194,7 +195,7 @@ class AutoAnnotateAPIView(APIView):
                 return Response({"error": "No image file provided."}, status=status.HTTP_400_BAD_REQUEST)
             uploaded_image = UploadedImage.objects.create(image=image_file)
 
-        # --- The rest of the logic remains the same ---
+       
 
         # Run YOLO detection
         # Use the image content directly from the model instance to avoid re-reading
@@ -219,27 +220,27 @@ class AutoAnnotateAPIView(APIView):
         ]
         '''
         color_map = {
-            'ambulance': '#FF0000',        # Red
-            'army vehicle': '#008000',     # Green
-            'auto rickshaw': '#0000FF',    # Blue
-            'bicycle': '#FFA500',          # Orange
-            'bus': '#800080',              # Purple
-            'car': '#00CED1',              # Dark Turquoise
-            'garbagevan': '#FFD700',       # Gold
-            'human hauler': '#A52A2A',     # Brown
-            'minibus': '#DC143C',          # Crimson
-            'minivan': '#20B2AA',          # Light Sea Green
-            'motorbike': '#FF69B4',        # Hot Pink
-            'pickup': '#808000',           # Olive
-            'policecar': '#4169E1',        # Royal Blue
-            'rickshaw': '#FF4500',         # Orange Red
-            'scooter': '#6A5ACD',          # Slate Blue
-            'suv': '#2E8B57',              # Sea Green
-            'taxi': '#FFFF00',             # Yellow
-            'three wheelers -CNG-': '#00FF7F', # Spring Green
-            'truck': '#8B0000',            # Dark Red
-            'van': '#4682B4',              # Steel Blue
-            'wheelbarrow': '#708090',      # Slate Gray
+            'ambulance': '#e6194B',        
+            'army vehicle': '#3cb44b',     
+            'auto rickshaw': '#0000FF',    
+            'bicycle': '#FFA500',          
+            'bus': '#911eb4',              
+            'car': '#00CCCC',              
+            'garbagevan': '#FFD700',       
+            'human hauler': '#9A6324',     
+            'minibus': '#893F45',          
+            'minivan': '#008080',          
+            'motorbike': '#C54B8C',        
+            'pickup': '#997A8D',           
+            'policecar': '#4169E1',        
+            'rickshaw': '#BCB88A',         
+            'scooter': '#702963',          
+            'suv': '#013220',              
+            'taxi': '#FDEE00',             
+            'three wheelers -CNG-': '#808000',
+            'truck': '#8B0000',            
+            'van': '#4682B4',              
+            'wheelbarrow': '#708090'    
         }
 
         annotations = []
@@ -419,7 +420,7 @@ class CleanupSessionAPIView(APIView):
         shutil.rmtree(session_dir, ignore_errors=True)
         return Response({"status": "ok"})
 
-#-----Make sure URL has no ids-----
+#-----Make sure URL has no image ids-----
 def annotate_blank(request):
     # No ID in the URL; the client will pick one (see template JS below)
     return render(request, 'annotation/annotate.html', {'image_id': ''})
@@ -428,10 +429,6 @@ def annotate_image(request, image_id):
     return render(request, 'annotation/annotate.html', {'image_id': image_id})
 
 #-----Image List-----
-from django.http import FileResponse, Http404
-from django.shortcuts import get_object_or_404
-from .models import UploadedImage, Annotation
-
 def image_thumb(request, image_id):
   """
   Return a thumbnail (or the original if you prefer).
@@ -443,6 +440,7 @@ def image_thumb(request, image_id):
   ctype, _ = mimetypes.guess_type(obj.image.name)
   return FileResponse(obj.image.open('rb'), content_type=ctype or 'image/jpeg')
 
+# Delete images from interface and db
 @csrf_exempt 
 def delete_image(request, image_id):
   if request.method != 'POST':
@@ -452,6 +450,28 @@ def delete_image(request, image_id):
   Annotation.objects.filter(image=obj).delete()
   obj.delete()
   return JsonResponse({'ok': True})
+
+# Get images ids and names 
+def images_meta(request):
+    """
+    ?ids=1,2,3 -> {"items":[{"id":1,"name":"foo.jpg"}, ...]} (preserves order)
+    """
+    ids_param = request.GET.get("ids", "")
+    if not ids_param.strip():
+        return JsonResponse({"error": "ids required"}, status=400)
+
+    try:
+        ids = [int(x) for x in ids_param.split(",") if x.strip().isdigit()]
+    except ValueError:
+        return JsonResponse({"error": "bad ids"}, status=400)
+    if not ids:
+        return JsonResponse({"items": []})
+
+    qs = UploadedImage.objects.filter(id__in=ids).values("id", "image")
+    name_map = {row["id"]: os.path.basename(row["image"] or "") for row in qs}
+
+    items = [{"id": i, "name": name_map.get(i) or f"Image {i}"} for i in ids]
+    return JsonResponse({"items": items})
 
 
 

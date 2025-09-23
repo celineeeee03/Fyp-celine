@@ -39,7 +39,9 @@ const uploadedArea = document.querySelector(".uploaded_area");
 const postUploadModal = document.getElementById("postUploadModal");
 const OnlyImageBtn = document.getElementById("btnOnlyImage");
 const UploadDatasetBtn = document.getElementById("btnUploadDataset");
+const AddAnnotationBtn = document.getElementById("btnAddAnnotation");
 const btnCloseModal = document.getElementById("btnCloseModal");
+const datasetInput = document.getElementById("datasetInput");
 
 // state
 const activeUploads = new Map();     
@@ -83,6 +85,7 @@ async function fingerprintOf(file) {
   return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
+// ---------- Progress area ----------
 // create/update a row in progress_area
 function upsertProgressRow({ fileId, name, percent = 0, size = "", error = false, phase = null, previewUrl = null }) {
   let row = progressArea.querySelector(`.row[data-file-id="${fileId}"]`);
@@ -177,6 +180,61 @@ async function queueFiles(files) {
   }
 }
 
+// ------- PRE-UPLOAD MODAL WIRING -------
+const preUploadModal   = document.getElementById("preUploadModal");
+const btnPickFiles     = document.getElementById("btnPickFiles");
+const btnPickFolder    = document.getElementById("btnPickFolder");
+const btnClosePreModal = document.getElementById("btnClosePreModal");
+
+// open/close helpers
+function openPreUploadModal()  { preUploadModal.hidden = false; }
+function closePreUploadModal() { preUploadModal.hidden = true;  }
+
+// Show the choice modal when clicking the drop area
+dropArea.addEventListener("click", (e) => {
+  e.preventDefault();
+  openPreUploadModal();
+});
+
+// Keyboard: ESC closes
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !preUploadModal.hidden) closePreUploadModal();
+});
+
+// Click backdrop to close
+preUploadModal.addEventListener("click", (e) => {
+  if (e.target === preUploadModal) closePreUploadModal();
+});
+btnClosePreModal.addEventListener("click", closePreUploadModal);
+
+// Switch input → "Select images" (multiple files, NOT folder)
+btnPickFiles.addEventListener("click", () => {
+  // Remove folder attributes
+  fileInput.removeAttribute("webkitdirectory");
+  fileInput.removeAttribute("directory");
+  // keep multiple file selection
+  fileInput.multiple = true;
+  // reset + open
+  try { fileInput.value = ""; } catch {}
+  closePreUploadModal();
+  fileInput.click();
+});
+
+// Switch input → "Select folder" (folder picker)
+btnPickFolder.addEventListener("click", () => {
+  // Enable folder mode
+  fileInput.setAttribute("webkitdirectory", "");
+  fileInput.setAttribute("directory", "");
+  // multiple is ignored in folder mode but keep it set
+  fileInput.multiple = true;
+  // reset + open
+  try { fileInput.value = ""; } catch {}
+  closePreUploadModal();
+  fileInput.click();
+});
+
+
+// ---------- Pop up Modal ----------
 // open/close the custom modal
 function openPostUploadModal() {
   // guardrails: only if we have at least one uploaded image
@@ -194,8 +252,39 @@ function closePostUploadModal() {
   postUploadModal.hidden = true;
 }
 
+// One-time bindings
+uploadBtn.addEventListener("click", (e) => {
+  e.preventDefault();
+  openPostUploadModal();
+});
+
+btnOnlyImage.addEventListener("click", () => {
+  const targetId = uploadedIds[0];
+  if (!targetId) { alert("No uploaded images yet."); return; }
+  window.location.href = `/annotate/${targetId}/`;
+});
+
+btnCloseModal.addEventListener("click", () => { postUploadModal.hidden = true; });
+
+postUploadModal.addEventListener("click", (e) => {
+  if (e.target === postUploadModal) postUploadModal.hidden = true;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !postUploadModal.hidden) postUploadModal.hidden = true;
+});
+
+// Click "Upload Dataset" -> open file picker
+//UploadDatasetBtn.addEventListener("click", () => datasetInput.click());
+
+// When a .zip is chosen -> import it
+datasetInput.addEventListener("change", () => {
+  const file = datasetInput.files[0];
+  if (!file) return;
+  importDatasetZip(file);
+});
+
 // ---------- browse / drag-drop ----------
-dropArea.addEventListener("click", () => fileInput.click());
+//dropArea.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => {
   queueFiles(fileInput.files);
 });
@@ -239,6 +328,9 @@ function resetUploader() {
   uploadBtn.disabled = true;
   uploadBtn.hidden = true; 
   clearBtn.hidden = true;
+
+  // 6) reload the current page 
+    window.location.reload();
 }
 
 clearBtn.addEventListener("click", (e) => {
@@ -270,7 +362,7 @@ function handleDeleteClick(e) {
   if (fp) { imageFingerprints.delete(fp); hashById.delete(fileId); }
 
   // 3) update redirect state if this was an uploaded row
-  if (imageId) {
+  if (imageId != null && !Number.isNaN(imageId)) {
     const idx = uploadedIds.indexOf(imageId);
     if (idx > -1) uploadedIds.splice(idx, 1);
     if (lastUploadedId === imageId) lastUploadedId = uploadedIds[uploadedIds.length - 1] || null;
@@ -285,6 +377,7 @@ function handleDeleteClick(e) {
   if (uploadedIds.length === 0) {
     uploadBtn.disabled = true;
     uploadBtn.hidden = true;
+    window.location.reload();
   }
   if (activeUploads.size === 0 && !progressArea.querySelector(".row") && !uploadedArea.querySelector(".row")) {
     clearBtn.hidden = true;
@@ -297,13 +390,13 @@ function handleDeleteClick(e) {
 progressArea.addEventListener("click", handleDeleteClick);
 uploadedArea.addEventListener("click", handleDeleteClick);
 
-// ---------- Helper for upload ----------
+// ---------- Helper for upload images ----------
 function startUpload({ file, fileId, name, size, previewUrl }) {
   const fd = new FormData();
-  fd.append("image", file);                 // Django field name
+  fd.append("image", file);                 
 
   const xhr = new XMLHttpRequest();
-  xhr.open("POST", "/upload-image/");       // Django endpoint
+  xhr.open("POST", "/upload-image/"); 
   xhr.setRequestHeader("X-CSRFToken", getCSRFToken());
 
   activeUploads.set(fileId, xhr);
@@ -331,35 +424,12 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
         uploadBtn.hidden = false;
         uploadBtn.disabled = ONLY_REDIRECT_WHEN_ALL_DONE ? activeUploads.size > 0 : false;
 
-        uploadBtn.addEventListener("click", (e) => {
-          e.preventDefault();
-          openPostUploadModal();
-        });
-
-        // Modal actions
-        btnOnlyImage.addEventListener("click", () => {
-          // choose where to go: latest uploaded if multiple, else the single one
-          const targetId = (typeof lastUploadedId !== "undefined" && lastUploadedId) 
-                          ? lastUploadedId 
-                          : uploadedIds[0];
-          if (!targetId) { alert("No uploaded images yet."); return; }
-          window.location.href = `/annotate/${targetId}/`;
-        });
-
-        btnCloseModal.addEventListener("click", closePostUploadModal);
-
-        // close by clicking the overlay or pressing ESC
-        postUploadModal.addEventListener("click", (e) => {
-          if (e.target === postUploadModal) closePostUploadModal();
-        });
-        document.addEventListener("keydown", (e) => {
-          if (e.key === "Escape" && !postUploadModal.hidden) closePostUploadModal();
-        });
-
         // persist the current batch for the annotate page
         localStorage.setItem('imageSet', JSON.stringify(uploadedIds));
       } else {
         upsertProgressRow({ fileId, name, percent: 0, size, error: true, previewUrl });
+        imageFingerprints.delete(hashById.get(fileId));
+        hashById.delete(fileId);
         alert(res.message || "Upload failed.");
       }
     } catch {
@@ -371,6 +441,8 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
   xhr.onerror = () => {
     activeUploads.delete(fileId);
     upsertProgressRow({ fileId, name, percent: 0, size, error: true, previewUrl });
+    imageFingerprints.delete(hashById.get(fileId));
+    hashById.delete(fileId);
     cleanupPreview(fileId);
     alert("Network error while uploading.");
   };
@@ -378,19 +450,67 @@ function startUpload({ file, fileId, name, size, previewUrl }) {
   xhr.send(fd);
 }
 
-// ---------- submit (XHR with progress; redirect if single) ----------
-form.addEventListener("submit", (e) => {
-  e.preventDefault();
+// ---------- Import dataset (XHR) ---------- 
+function importDatasetZip(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  // optional:
+  // fd.append("format", "yolo"); // or "coco" – otherwise backend auto-detects
+  fd.append("overwrite", "true");
 
-  if (ONLY_REDIRECT_WHEN_ALL_DONE && activeUploads.size > 0) {
-    alert("Please wait for uploads to finish.");
-    return;
-  }
-  const targetId = uploadedIds.length === 1 ? uploadedIds[0] : lastUploadedId;
-  if (!targetId) {
-    alert("No uploaded images yet.");
-    return;
-  }
-  // **CHANGE**: Instead of redirecting, just show the modal.
-  postUploadModal.hidden = false;
-});
+  // show a row for the ZIP itself
+  const fileId = `dataset_${Date.now()}`;
+  const name = file.name;
+  const size = formatFileSize(file.size);
+  upsertProgressRow({ fileId, name, percent: 0, size, phase: "Importing dataset" });
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/import-dataset/");
+  xhr.setRequestHeader("X-CSRFToken", getCSRFToken());
+
+  xhr.upload.onprogress = (e) => {
+    if (!e.lengthComputable) return;
+    const pct = Math.round((e.loaded / e.total) * 100);
+    upsertProgressRow({ fileId, name, percent: pct, size: formatFileSize(e.total), phase: "Uploading ZIP" });
+  };
+
+  xhr.onload = () => {
+    try {
+      const res = JSON.parse(xhr.responseText || "{}");
+      if (xhr.status >= 200 && xhr.status < 300 && res.status === "success") {
+        // The API returns all images for this session (including any you uploaded individually)
+        const ids = Array.isArray(res.imported_ids) ? res.imported_ids : [];
+        const firstId = res.first_image_id || ids[0];
+
+        // Persist the batch for the annotator's thumb list
+        localStorage.setItem("imageSet", JSON.stringify(ids));
+
+        // Keep the page-level state consistent with your "Images Only" flow
+        uploadedIds.length = 0;
+        uploadedIds.push(...ids);
+        lastUploadedId = firstId || ids[ids.length - 1] || null;
+
+        upsertProgressRow({ fileId, name, percent: 100, size, phase: "Imported" });
+
+        // Close modal and go annotate
+        postUploadModal.hidden = true;
+        if (firstId) window.location.href = `/annotate/${firstId}/`;
+      } else {
+        upsertProgressRow({ fileId, name, percent: 0, size, error: true, phase: "Failed" });
+        alert(res.error || res.message || "Import failed.");
+      }
+    } catch {
+      upsertProgressRow({ fileId, name, percent: 0, size, error: true, phase: "Failed" });
+      alert("Invalid response from server.");
+    }
+  };
+
+  xhr.onerror = () => {
+    upsertProgressRow({ fileId, name, percent: 0, size, error: true, phase: "Failed" });
+    alert("Network error while importing dataset.");
+  };
+
+  xhr.send(fd);
+}
+
+

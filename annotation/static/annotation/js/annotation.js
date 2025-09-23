@@ -3,6 +3,7 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
 
+
 let startX = 0;
 let startY = 0;
 let drawing = false;
@@ -17,102 +18,72 @@ let panning = false;
 let panStart = { x: 0, y: 0 };
 let currentTool = 'cursor';  
 let view = { scale: 1, panX: 0, panY: 0 };
-const MIN_SCALE = 1, MAX_SCALE = 6, SCALE_STEP = 1.25;
+const MIN_SCALE = 0.25, MAX_SCALE = 6, SCALE_STEP = 1.25;
 
+
+// -----Helpers to set up tools on the sidebar-----
 function setTool(tool) {
-  // toggle: clicking the active tool returns to 'cursor'
-  currentTool = (currentTool === tool) ? 'cursor' : tool;
+    // toggle: clicking the active tool returns to 'cursor'
+    currentTool = (currentTool === tool) ? 'cursor' : tool;
 
-  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-  const btn = document.getElementById('tool-' + currentTool);
-  // don't highlight 'cursor' (optional)
-  if (btn && currentTool !== 'cursor') btn.classList.add('active');
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    const btn = document.getElementById('tool-' + currentTool);
+    // don't highlight 'cursor' (optional)
+    if (btn && currentTool !== 'cursor') btn.classList.add('active');
 
-  // cursor hints
-  canvas.style.cursor =
-    currentTool === 'bbox' ? 'crosshair' :
-    currentTool === 'pan'  ? 'grab' :
-    'default';
+    // cursor hints
+    canvas.style.cursor =
+        currentTool === 'bbox' ? 'crosshair' :
+        currentTool === 'pan'  ? 'grab' :
+        'default';
 }
 
 function clampPan() {
-  const cont = document.getElementById('stage');
-  const w = cont.clientWidth, h = cont.clientHeight;
-  const scaledW = w * view.scale, scaledH = h * view.scale;
-  const maxX = Math.max(0, (scaledW - w) / 2);
-  const maxY = Math.max(0, (scaledH - h) / 2);
-  view.panX = Math.max(-maxX, Math.min(maxX, view.panX));
-  view.panY = Math.max(-maxY, Math.min(maxY, view.panY));
+    const cont = document.getElementById('stage');
+    const w = cont.clientWidth, h = cont.clientHeight;
+    const scaledW = w * view.scale, scaledH = h * view.scale;
+    const maxX = Math.max(0, (scaledW - w) / 2);
+    const maxY = Math.max(0, (scaledH - h) / 2);
+    view.panX = Math.max(-maxX, Math.min(maxX, view.panX));
+    view.panY = Math.max(-maxY, Math.min(maxY, view.panY));
 }
 
+
+// -----Helper for canvas display-----
 function applyViewport() {
-  clampPan();
+    clampPan();
 
-  const target = document.getElementById('stage');
+    const target = document.getElementById('stage');
 
-  if (!target) return;
+    if (!target) return;
 
-  target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
+    target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
 }
 
-// Helper functions to render the thumbnail list 
-function getBatchIds() {
-  try { return JSON.parse(localStorage.getItem('imageSet') || '[]'); }
-  catch { return []; }
-}
-
-function setBatchIds(ids) {
-  localStorage.setItem('imageSet', JSON.stringify(ids));
-}
-
-function thumbUrl(id) {
-  // backend should return a small-sized image; see API below
-  return `/thumb/${id}/`;
-}
-
-function renderImageList() {
-  const container = document.getElementById('image-list');
-  if (!container) return;
-  const ids = getBatchIds();
-  container.innerHTML = '';
-
-  ids.forEach((id) => {
-    const card = document.createElement('button');
-    card.className = 'thumb' + (String(id) === String(window.imageId) ? ' active' : '');
-    card.title = `Image ${id}`;
-    card.addEventListener('click', () => {
-      if (String(id) !== String(window.imageId)) gotoImage(id);
-    });
-
-    const img = document.createElement('img');
-    img.src = thumbUrl(id);
-    img.alt = `Image ${id}`;
-    img.loading = 'lazy';
-
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'delete-btn';
-    del.innerHTML = '×';
-    del.title = 'Remove from session';
-    del.addEventListener('click', async (ev) => {
-      ev.stopPropagation();
-      await deleteImageFromSession(id);
-    });
-
-    card.appendChild(img);
-    card.appendChild(del);
-    container.appendChild(card);
-  });
-}
-
+// ----- Bounding box color setting----- (refer to views.py)
 let classColors = {
-    'car': '#FF0000',        // red
-    'bus': '#0000FF',        // blue
-    'motorcycle': '#FFA500',  // orange
-    'truck': '#00FF00'       // green
+    'ambulance': '#e6194B',        // Red
+    'army vehicle': '#3cb44b',     // Green
+    'auto rickshaw': '#0000FF',    // Blue
+    'bicycle': '#FFA500',          // Orange
+    'bus': '#911eb4',              // Purple
+    'car': '#00CCCC',              // Dark Turquoise
+    'garbagevan': '#FFD700',       // Gold
+    'human hauler': '#9A6324',     // Brown
+    'minibus': '#893F45',          // Cordovan
+    'minivan': '#008080',          // Teal
+    'motorbike': '#C54B8C',        // Mulberry
+    'pickup': '#997A8D',           // Mountbatten pink 
+    'policecar': '#4169E1',        // Royal Blue
+    'rickshaw': '#BCB88A',         // Sage
+    'scooter': '#702963',          // Byzantium
+    'suv': '#013220',              // Dark Green
+    'taxi': '#FDEE00',             // Yellow
+    'three wheelers -CNG-': '#808000', // Olive
+    'truck': '#8B0000',            // Dark Red
+    'van': '#4682B4',              // Steel Blue
+    'wheelbarrow': '#708090'    // Slate Gray
 };
-
-// const imageId = window.imageId;
 
 const colorPicker = document.getElementById('color-picker');
 let currentColor = colorPicker ? colorPicker.value : '#FF0000';
@@ -123,7 +94,7 @@ if (colorPicker) {
     });
 }
 
-// Load image and annotations from backend
+// -----Load image and annotations from backend-----
 async function loadImageAndAnnotations() {
     try {
         const response = await fetch(`/get-annotations/${window.imageId}/`);
@@ -168,6 +139,11 @@ async function loadImageAndAnnotations() {
 
             drawAll();
             updateShapeList();
+            renderCountsCurrent();
+
+            if (document.querySelector('#c-all.counts-pane.active')) {
+                requestIdleCallback ? requestIdleCallback(renderCountsAll) : setTimeout(renderCountsAll, 0);
+            }
         };
 
     } catch (error) {
@@ -175,7 +151,7 @@ async function loadImageAndAnnotations() {
     }
 }
 
-// Mouse Events for Manual Bounding Box Drawing and Related Features
+// -----Mouse Events for Manual Bounding Box Drawing and Related Features-----
 canvas.addEventListener('mousedown', (e) => {
 
     // Handle PAN (move icon)
@@ -247,18 +223,18 @@ canvas.addEventListener('mousemove', (e) => {
     }
 });
 
-// This listener is for highlighting, not drawing
 canvas.addEventListener('mousemove', (e) => {
     if (panning || drawing) return;
 
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width  / rect.width;
+    const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
     const canvasMouseX = (e.clientX - rect.left) * scaleX;
-    const canvasMouseY = (e.clientY - rect.top)  * scaleY;
+    const canvasMouseY = (e.clientY - rect.top) * scaleY;
 
     let foundIndex = -1;
-    // Loop backwards to check boxes on top first
+    let hoveringDelete = false;
+
     for (let i = shapes.length - 1; i >= 0; i--) {
         const shape = shapes[i];
         const drawX = (shape.x * imageScaleX) + canvasOffsetX;
@@ -266,21 +242,39 @@ canvas.addEventListener('mousemove', (e) => {
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
 
-        // Check if the mouse is inside the current shape
-        if (canvasMouseX >= drawX && canvasMouseX <= drawX + drawW &&
-            canvasMouseY >= drawY && canvasMouseY <= drawY + drawH) {
+        const buttonSize = 20;
+        const hoverPadding = buttonSize; 
+
+        if (canvasMouseX >= drawX - hoverPadding && canvasMouseX <= drawX + drawW + hoverPadding &&
+            canvasMouseY >= drawY - hoverPadding && canvasMouseY <= drawY + drawH + hoverPadding) {
+            
             foundIndex = i;
-            break; 
+
+            const buttonX = drawX + drawW - (buttonSize / 2);
+            const buttonY = drawY - (buttonSize / 2);
+            const distance = Math.sqrt(Math.pow(canvasMouseX - buttonX, 2) + Math.pow(canvasMouseY - buttonY, 2));
+            if (distance <= buttonSize / 2) {
+                hoveringDelete = true;
+            }
+
+            break;
         }
+    }
+
+    if (hoveringDelete) {
+        canvas.style.cursor = 'pointer';
+    } else {
+        canvas.style.cursor =
+            currentTool === 'bbox' ? 'crosshair' :
+            currentTool === 'pan' ? 'grab' :
+            'default';
     }
 
     if (highlightedIndex !== foundIndex) {
         highlightedIndex = foundIndex;
-        drawAll(); // Redraw canvas to update box highlight
-        
-        // Find all dropdown items and update their highlight class
+        drawAll();
+
         document.querySelectorAll('#shapes .shape-item').forEach(item => {
-            // Check if this item's index matches the one we should highlight
             if (parseInt(item.dataset.index) === highlightedIndex) {
                 item.classList.add('highlighted');
             } else {
@@ -290,7 +284,6 @@ canvas.addEventListener('mousemove', (e) => {
     }
 });
 
-// End panning AND/OR drawing
 canvas.addEventListener('mouseup', async() => {
     if (panning) {
         panning = false;
@@ -300,11 +293,46 @@ canvas.addEventListener('mouseup', async() => {
     if (drawing) {
         drawing = false;
         updateShapeList();
-        try { await saveAnnotations(); } catch (e) { console.warn(e); }
+        renderCountsCurrent();
+        // try { await saveAnnotations(); } catch (e) { console.warn(e); }
+        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
     }
 });
 
-// Draw all boxes
+canvas.addEventListener('click', async (e) => {
+
+    if (highlightedIndex === -1 || drawing || panning) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const canvasMouseX = (e.clientX - rect.left) * scaleX;
+    const canvasMouseY = (e.clientY - rect.top) * scaleY;
+
+    const shape = shapes[highlightedIndex];
+    const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+    const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+    const drawW = shape.w * imageScaleX;
+    
+    const buttonSize = 20;
+    const buttonX = drawX + drawW - (buttonSize / 2);
+    const buttonY = drawY - (buttonSize / 2);
+
+    const distance = Math.sqrt((canvasMouseX - buttonX) ** 2 + (canvasMouseY - buttonY) ** 2);
+
+    if (distance <= buttonSize / 2) {
+        shapes.splice(highlightedIndex, 1);
+        
+        highlightedIndex = -1;
+
+        drawAll(); 
+        updateShapeList(); 
+        // try { await saveAnnotations(); } catch (err) { console.warn(err); }
+        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
+    }
+});
+
+// -----Draw all bounding boxes-----
 function drawAll() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     shapes.forEach((shape, index) => {
@@ -313,10 +341,25 @@ function drawAll() {
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
 
-        // Check if the current shape is the highlighted one
         if (index === highlightedIndex) {
-            ctx.strokeStyle = '#FFFF00'; // Bright yellow for highlight
+            ctx.strokeStyle = '#FFFF00'; 
             ctx.lineWidth = 4;
+
+            const buttonSize = 20;
+            const buttonX = drawX + drawW - (buttonSize / 2);
+            const buttonY = drawY - (buttonSize / 2);
+
+            ctx.beginPath();
+            ctx.arc(buttonX, buttonY, buttonSize / 2, 0, 2 * Math.PI, false);
+            ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
+            ctx.fill();
+
+            ctx.fillStyle = 'white';
+            ctx.font = "bold 14px Arial";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('×', buttonX, buttonY + 1); 
+
         } else {
             ctx.strokeStyle = shape.color || '#000';
             ctx.lineWidth = 2;
@@ -324,14 +367,15 @@ function drawAll() {
 
         ctx.strokeRect(drawX, drawY, drawW, drawH);
 
-        // Always use the original color for the text fill
         ctx.fillStyle = shape.color; 
         ctx.font = "16px Arial";
+        ctx.textAlign = 'start';
+        ctx.textBaseline = 'alphabetic';
         ctx.fillText(shape.label, drawX + 5, drawY - 5);
     });
 }
 
-// Update list below canvas (optional)
+// ------Summary list for annotation coordinates (optional)------
 function updateShapeList() {
     const list = document.getElementById('shapes');
     if (!list) return;
@@ -367,12 +411,13 @@ function updateShapeList() {
     });
 }
 
-// Undo/Redo/Reset/... functionalities
+// -----Undo/Redo/Reset/... functionalities on the top nav bar & sidebar-----
 function undo() {
     if (shapes.length > 0) {
         undoStack.push(shapes.pop());
         drawAll();
         updateShapeList();
+        renderCountsCurrent();
     }
 }
 
@@ -381,6 +426,7 @@ function redo() {
         shapes.push(undoStack.pop());
         drawAll();
         updateShapeList();
+        renderCountsCurrent();
     }
 }
 
@@ -389,6 +435,7 @@ function clear(){
         shapes.length = 0; 
         drawAll(); 
         updateShapeList(); 
+        renderCountsCurrent();
     }
 }
 
@@ -406,6 +453,7 @@ function zoom(delta){
     drawAll();
 }
 
+//-----Zoom in and out------
 const container = document.getElementById('stage');
 container.addEventListener('wheel', (e) => {
     if (drawing) return;
@@ -419,7 +467,80 @@ container.addEventListener('wheel', (e) => {
     { passive: false });
 
 
-// Event listeners for buttons
+// -----Batch Auto Annotation-----
+async function batchAutoAnnotate() {
+    const ids = getBatchIds();
+    if (ids.length === 0) {
+        alert("No images in session to annotate.");
+        return;
+    }
+
+    if (!confirm(`This will auto-annotate all ${ids.length} images in your session. Continue?`)) {
+        return;
+    }
+
+    const loader = document.getElementById('loader-overlay');
+    const loaderText = document.getElementById('loader-text');
+    const progressContainer = document.getElementById('progress-container');
+    const progressBar = document.getElementById('progress-bar');
+    
+    loader.style.display = 'flex';
+    progressContainer.style.display = 'flex';
+    progressBar.style.width = '0%';
+
+    try {
+        for (let i = 0; i < ids.length; i++) {
+            const imageId = ids[i];
+            const progress = ((i + 1) / ids.length) * 100;
+
+            loaderText.textContent = `Processing image ${i + 1} of ${ids.length}...`;
+            progressBar.style.width = `${progress}%`;
+
+            const newAnnotations = await autoAnnotate(imageId);
+
+            const annotationsToSave = newAnnotations.map(ann => ({
+                x: ann.x,
+                y: ann.y,
+                width: ann.width,
+                height: ann.height,
+                label: ann.label,
+                color: ann.color,
+                source: 'auto' 
+            }));
+
+            await saveAnnotations(imageId, annotationsToSave);
+
+            if (String(imageId) === String(window.imageId)) {
+
+                shapes = shapes.concat(annotationsToSave.map(box => ({
+                    x: box.x, y: box.y, w: box.width, h: box.height,
+                    label: box.label, color: box.color, source: box.source
+                })));
+                drawAll();
+                updateShapeList();
+                renderCountsCurrent();
+
+                // If user is looking at the ALL tab, keep totals fresh
+                if (document.querySelector('#c-all.counts-pane.active')) {
+                    requestAnimationFrame(renderCountsAll);
+                }
+            }
+        }
+        loaderText.textContent = "Batch annotation complete!";
+    } catch (error) {
+        console.error("Batch annotation error:", error);
+        alert("An error occurred during batch processing. Check the console for details.");
+        loaderText.textContent = "An error occurred.";
+    } finally {
+        setTimeout(() => {
+            loader.style.display = 'none';
+            progressContainer.style.display = 'none';
+            loaderText.textContent = "Working on it..."; 
+        }, 2000);
+    }
+}
+
+// ----Event listeners for buttons and everything-----
 document.addEventListener('DOMContentLoaded', async () => {
     loadImageAndAnnotations(); 
     const undoBtn = document.getElementById('undo-btn');
@@ -433,7 +554,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (resetBtn) resetBtn.addEventListener('click', async () => {
         clear();
         resetView(); 
-        try { await saveAnnotations(); } catch(e){ console.warn(e); }
+        // try { await saveAnnotations(); } catch(e){ console.warn(e); }
+        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
     });
 
     if (!localStorage.getItem('imageSet')) {
@@ -445,20 +567,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     history.replaceState({ imageId: window.imageId }, '', '/annotate/');
     }
 
-    renderImageList();  
+    window.imageSet = (JSON.parse(localStorage.getItem('imageSet') || '[]')).map(String);
+    // window.currentIndex = Math.max(0, window.imageSet.indexOf(String(window.imageId)));
+    window.currentIndex = window.imageSet.findIndex(v => v === String(window.imageId));
+    if (typeof renderDock === 'function') renderDock();
+    if (typeof updateDockActive === 'function') updateDockActive();
+
+    // First render of the dock and highlight the active tile
+    if (typeof renderDock === 'function') 
+        renderDock();
+    if (typeof updateDockActive === 'function') 
+        updateDockActive();
 
     if (nextBtn) nextBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         const meta = await fetchNeighbor('next');
         gotoImage(meta.image_id, meta);
-        renderImageList();  
+        if (typeof updateDockActive === 'function') updateDockActive();
     });
 
     if (prevBtn) prevBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         const meta = await fetchNeighbor('prev');
         gotoImage(meta.image_id, meta);
-        renderImageList();  
+        if (typeof updateDockActive === 'function') updateDockActive();
     });
 
     const bboxBtn = document.getElementById('tool-bbox');
@@ -514,9 +646,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 });
 
+// ----- Auto Annotate Helpers-----
 async function autoAnnotate(imageId) {
-    // The new endpoint will take the image ID in the URL
-    const response = await fetch(`/auto-annotate/${window.imageId}/`, {
+    const response = await fetch(`/auto-annotate/${imageId}/`, {
         method: 'POST',
         headers: {
             "X-CSRFToken": getCookie("csrftoken")
@@ -525,13 +657,14 @@ async function autoAnnotate(imageId) {
 
     if (!response.ok) {
         const err = await response.text();
-        throw new Error("Auto annotation failed: " + err);
+        throw new Error(`Auto annotation failed for image ${imageId}: ${err}`);
     }
 
     const data = await response.json();
     return data.annotations;
 }
 
+//-----Track Ids for multiple images-----
 function activeIdsQS(){
     const set = JSON.parse(localStorage.getItem('imageSet') || '[]');
     return set.length ? `?ids=${set.join(',')}` : '';
@@ -554,7 +687,7 @@ function updateCounter({index, total}){
 
 async function gotoImage(newId, navMeta){
     // Save current image before leaving it
-    try { await saveAnnotations(); } catch(e) { console.warn(e); }
+    try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch(e) { console.warn(e); }
 
     // Reset in-memory state for *this* view only
     window.imageId = newId;
@@ -566,11 +699,22 @@ async function gotoImage(newId, navMeta){
 
     // Load new image and refresh counter
     await loadImageAndAnnotations();
-    if (navMeta) updateCounter(navMeta); else updateCounter(await fetchIndex(newId));
-    renderImageList();  
+    if (navMeta) {
+        updateCounter(navMeta);
+    } else {
+        try { updateCounter(await fetchIndex(newId)); } catch {}
+    }
+    
+    // Tell the dock which thumbnail is active
+    if (Array.isArray(window.imageSet)) {
+        const key = String(newId);
+        window.currentIndex = window.imageSet.findIndex(v => String(v) === key);
+        if (typeof window.updateDockActive === 'function') 
+            window.updateDockActive();
+    }  
 }
 
-
+// ----- Auto Annotate images one by one-----
 document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
     if (!window.imageId) {
         alert("No image ID found. Please upload an image first.");
@@ -578,39 +722,36 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
     }
 
     const loader = document.getElementById('loader-overlay');
-    const infoCol = document.querySelector('.info-col');
-
     try {
-        loader.style.display = 'flex'; // Show the loader
+        loader.style.display = 'flex';
 
-        const annotations = await autoAnnotate(window.imageId);
+        const newAnnotations = await autoAnnotate(window.imageId);
 
-        // Add new annotations to the existing ones
-        shapes = shapes.concat(annotations.map(box => ({
-            x: box.x,
-            y: box.y,
-            w: box.width,
-            h: box.height,
-            label: box.label,
-            color: box.color,
-            source: "auto"
+        shapes = shapes.concat(newAnnotations.map(box => ({
+            x: box.x, y: box.y, w: box.width, h: box.height,
+            label: box.label, color: box.color, source: "auto"
         })));
-
+        
         drawAll();
         updateShapeList();
+        renderCountsCurrent();
+        if (document.querySelector('#c-all.counts-pane.active')) {
+            requestAnimationFrame(renderCountsAll);
+        }
         
-        // Show the results column
-        infoCol.style.visibility = 'visible';
+        await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas());
 
     } catch (error) {
         console.error("Auto annotation error:", error);
         alert("Failed to auto annotate.");
     } finally {
-        loader.style.display = 'none'; 
+        loader.style.display = 'none';
     }
 });
 
+document.getElementById('auto-annotate-all-btn').addEventListener('click', batchAutoAnnotate);
 
+// -----Manual Annotate Included-----
 function getAllAnnotationsFromCanvas() {
     return shapes.map(shape => ({
         x: shape.x,
@@ -622,56 +763,59 @@ function getAllAnnotationsFromCanvas() {
     }));
 }
 
-// Save annotations to backend
-async function saveAnnotations() {
-    const annotations = getAllAnnotationsFromCanvas();
-    const imageId = window.imageId;
-    const response = await fetch("/save-annotations/", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCookie("csrftoken") // only needed if CSRF enabled
-        },
-        body: JSON.stringify({
-            image_id: window.imageId,
-            annotations: annotations
-        })
-    });
+// -----Save annotations to backend----
 
-    if (!response.ok) {
-        throw new Error(`Failed to save annotations: ${await response.text()}`);
-    }
-}
-
-// Export annotations after saving
-async function exportAnnotations(format) {
-  try {
-    beginInternalAction();          // <- from session_cleanup.js
-    await saveAnnotations();
-    setExportInProgress(true);
-
-    const url = `/export/${format}/zip/`;
-    const resp = await fetch(url, { credentials: "same-origin" });
-    if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
-    const blob = await resp.blob();
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${format}_annotations.zip`;
-    document.body.appendChild(a);
-    a.click();
-    URL.revokeObjectURL(a.href);
-    a.remove();
-  } catch (err) {
-    alert("Export failed: " + err.message);
-    console.error(err);
-  } finally {
-    setExportInProgress(false);
-    endInternalActionSoon();
+async function saveAnnotations(imageId, annotations) {
+  const res = await fetch("/save-annotations/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken"),
+    },
+    body: JSON.stringify({
+      image_id: imageId,
+      annotations: Array.isArray(annotations) ? annotations : [], // force list
+    }),
+  });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`Failed to save annotations for image ${imageId}: ${txt}`);
   }
 }
 
+// -----Export annotations after saving-----
+async function exportAnnotations(format) {
+    try {
+        beginInternalAction();
+        
+        const annotationsToSave = getAllAnnotationsFromCanvas();
+        await saveAnnotations(window.imageId, annotationsToSave);
+        
+        setExportInProgress(true);
 
-// Helper to get CSRF token (needed if CSRF is active)
+        const url = `/export/${format}/zip/`;
+        const resp = await fetch(url, { credentials: "same-origin" });
+        if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+        
+        const blob = await resp.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${format}_annotations.zip`;
+        document.body.appendChild(a);
+        a.click();
+        URL.revokeObjectURL(a.href);
+        a.remove();
+    } catch (err) {
+        alert("Export failed: " + err.message);
+        console.error(err);
+    } finally {
+        setExportInProgress(false);
+        endInternalActionSoon();
+    }
+}
+
+
+// -----Helper to get CSRF token (needed if CSRF is active)-----
 function getCookie(name) {
     let cookieValue = null;
     if (document.cookie && document.cookie !== "") {
@@ -687,7 +831,7 @@ function getCookie(name) {
     return cookieValue;
 }
 
-// trigger exportation
+// -----trigger exportation-----
 document.addEventListener("DOMContentLoaded", function () {
     const imageId = document.body.dataset.imageId;
 
@@ -703,50 +847,407 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 document.addEventListener("click", (e) => {
-  const a = e.target.closest("a");
-  if (!a) return;
-  try {
-    const u = new URL(a.href, window.location.origin);
-    if (u.origin === window.location.origin) {
-      beginInternalAction();
-      endInternalActionSoon();
-    }
-  } catch (_) {}
+    const a = e.target.closest("a");
+    if (!a) return;
+    try {
+        const u = new URL(a.href, window.location.origin);
+        if (u.origin === window.location.origin) {
+        beginInternalAction();
+        endInternalActionSoon();
+        }
+    } catch (_) {}
 });
 
-// Delete image(s) from the image list and db
-async function deleteImageFromSession(id) {
-  if (!confirm('Delete this image from the session (and database)?')) return;
-
-  // 1) Ask the backend to remove the image & its annotations
-  const resp = await fetch(`/images/${id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') }});
-  if (!resp.ok) {
-    alert('Failed to delete image.');
-    return;
-  }
-
-  // 2) Update the batch in localStorage
-  const ids = getBatchIds();
-  const idx = ids.indexOf(id);
-  const nextIds = ids.filter(x => x !== id);
-  setBatchIds(nextIds);
-
-  // 3) If we deleted the current image, navigate to a sensible neighbor
-  if (String(id) === String(window.imageId)) {
-    if (nextIds.length) {
-      // Prefer previous neighbor if possible, else first in list
-      const newIndex = Math.max(0, idx - 1);
-      await gotoImage(nextIds[newIndex]);
-    } else {
-      // No images left — send them to upload page
-      window.location.href = '/upload/';
-      return;
-    }
-  }
-
-  // 4) Refresh UI
-  try { updateCounter(await fetchIndex(window.imageId)); } catch {}
-  renderImageList();
+// -----Helper functions to render the thumbnail list-----
+function getBatchIds() {
+    try { return JSON.parse(localStorage.getItem('imageSet') || '[]'); }
+    catch { return []; }
 }
 
+function setBatchIds(ids) {
+    localStorage.setItem('imageSet', JSON.stringify(ids));
+}
+
+function thumbUrl(id) {
+    // backend should return a small-sized image; see API below
+    return `/thumb/${id}/`;
+}
+
+async function ensureSaved() {
+    try {
+        await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas());
+        
+    } catch (e) {
+        console.warn('save failed before preview:', e);
+    }
+}
+
+// -----Delete image(s) from the image list and db-----
+async function deleteImageFromSession(id) {
+    if (!confirm('Delete this image from the session (and database)?')) return false;
+
+    // 1) Ask the backend to remove the image & its annotations
+    const resp = await fetch(`/images/${id}/delete/`, { 
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') }
+    });
+    if (!resp.ok) {
+        alert('Failed to delete image.');
+        return false;
+    }
+
+    // 2) Update the batch in localStorage
+    const ids = getBatchIds();
+    const idx = ids.indexOf(id);
+    const nextIds = ids.filter(x => String(x) !== String(id));
+    setBatchIds(nextIds);
+    window.imageSet = nextIds;
+
+    // 3) If we deleted the current image, navigate to a sensible neighbor
+    if (String(id) === String(window.imageId)) {
+        if (nextIds.length) {
+        // Prefer previous neighbor if possible, else first in list
+        const newIndex = Math.max(0, idx - 1);
+        await gotoImage(nextIds[newIndex], await fetchIndex(nextIds[newIndex]));
+        } else {
+        // No images left — send them to upload page
+        window.location.href = '/upload/';
+        return true;
+        }
+    }
+
+    // 4) Refresh UI, counter & dock
+    try { updateCounter(await fetchIndex(window.imageId)); } catch {}
+    if (typeof window.renderDock === 'function') window.renderDock();
+    if (typeof window.updateDockActive === 'function') window.updateDockActive();
+    return true;
+}
+
+window.deleteImageFromSession = deleteImageFromSession;
+
+// -----Bottom Dock controller-----
+(() => {
+    const dock = document.getElementById('dock');
+    if (!dock) return;
+
+    const rail = document.getElementById('thumb-rail');
+    const toggleBtn = document.getElementById('dock-toggle');
+    const grip = document.getElementById('dock-grip');
+    const countEl = document.getElementById('dock-count');
+
+    // ---- load persisted height/collapse ----
+    const h = +localStorage.getItem('dock.h');
+    if (h && h >= 20 && h <= 120) dock.style.setProperty('--dock-h', `${h}px`);
+    const collapsed = localStorage.getItem('dock.collapsed') === '1';
+    dock.dataset.collapsed = String(collapsed);
+    toggleBtn.setAttribute('aria-expanded', (!collapsed).toString());
+
+    // ---- collapse/expand ----
+    toggleBtn.addEventListener('click', () => {
+        const newState = dock.dataset.collapsed !== 'true' ? 'true' : 'false';
+        dock.dataset.collapsed = newState;
+        localStorage.setItem('dock.collapsed', newState === 'true' ? '1' : '0');
+        toggleBtn.setAttribute('aria-expanded', (newState !== 'true').toString());
+    });
+
+    // ---- resize (drag grip) ----
+    let resizing = false, startY = 0, startH = 0;
+    grip.addEventListener('mousedown', (e) => {
+        resizing = true; startY = e.clientY;
+        startH = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h')) || 120;
+        document.body.style.userSelect = 'none';
+    });
+    window.addEventListener('mousemove', (e) => {
+        if (!resizing) return;
+        const dy = startY - e.clientY;
+        // From collapse height to full height with some extend
+        const next = Math.max(30, Math.min(120, startH + dy)); 
+        dock.style.setProperty('--dock-h', `${next}px`);
+    });
+    window.addEventListener('mouseup', () => {
+        if (!resizing) return;
+        resizing = false;
+        const h = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h'));
+        localStorage.setItem('dock.h', String(Math.round(h)));
+        document.body.style.userSelect = '';
+    });
+
+    // ---- Jump to an image by index in the current batch ----
+    window.gotoIndex = async function gotoIndex(idx) {
+    const ids = getBatchIds();
+    if (!ids.length) return;
+
+    const clamped = Math.max(0, Math.min(idx, ids.length - 1));
+    const targetId = ids[clamped];
+
+    // Update global index first so dock can highlight optimistically
+    window.currentIndex = clamped;
+
+    // handles saving + loading
+    const meta = await fetchIndex(targetId);  // {index, total}
+    await gotoImage(targetId, meta);
+
+    // Keep the dock in sync
+    if (typeof window.updateDockActive === 'function') window.updateDockActive();
+    };
+
+    // ---- thumbnail helpers ----
+    const THUMB_URL = (id) => `/thumb/${id}/`;  
+    const SELECT = (idx) => typeof gotoIndex === 'function' ? gotoIndex(idx) : null;
+
+    function PREVIEW_IMAGE(id) {
+        // lightweight modal preview using the same thumb route (or a /media URL)
+        const overlay = document.createElement('div');
+        overlay.style.cssText =
+        'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:grid;place-items:center;padding:24px;';
+        const img = document.createElement('img');
+        img.src = THUMB_URL(id);
+        img.alt = 'Preview';
+        img.style.cssText = 'max-width:90vw;max-height:85vh;border-radius:10px;box-shadow:0 12px 48px rgba(0,0,0,.6)';
+        overlay.append(img);
+        overlay.addEventListener('click', () => overlay.remove());
+        document.body.append(overlay);
+    }
+
+    // ---- virtualization: lazy load with IntersectionObserver ----
+    const io = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+        if (en.isIntersecting) {
+            const t = en.target;
+            const id = t.getAttribute('data-id');
+            const img = t.querySelector('img');
+            if (!img.getAttribute('src')) img.src = THUMB_URL(id);
+            io.unobserve(t);
+        }
+        });
+    }, { root: rail, rootMargin: '200px', threshold: 0.01 });
+
+    // ---- render the rail ----
+    window.renderDock = function renderDock() {
+        if (!Array.isArray(window.imageSet)) return;
+        const images = window.imageSet;
+        countEl.textContent = images.length;
+        // countEl.textContent = `${images.length} image${images.length !== 1 ? 's' : ''}`;
+
+        rail.innerHTML = '';
+        images.forEach((id, idx) => {
+        const li = document.createElement('button');
+        li.type = 'button';
+        li.className = 'thumb';
+        li.setAttribute('data-id', id);
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-label', `Image ${idx + 1}`);
+        if (idx === window.currentIndex) li.dataset.active = 'true';
+
+        li.innerHTML = `
+            <img alt="">
+            <div class="opts">
+                <button class="opt prev"  type="button">Preview</button>
+                <button class="opt sel"   type="button">Select</button>
+                <button class="opt del"   type="button">Delete</button>
+            </div>
+        `;
+
+        // clicks
+        li.addEventListener('click', (e) => {
+            // only bare click on the tile selects; option pills have their own handlers
+            if (e.target.closest('.opt')) return;
+            SELECT(idx);
+        });
+        li.querySelector('.opt.sel') .addEventListener('click', (e) => { e.stopPropagation(); SELECT(idx); });
+        li.querySelector('.opt.prev').addEventListener('click', async(e) => { e.stopPropagation(); await ensureSaved(); await loadImageAndAnnotations(); PREVIEW_IMAGE(id); });
+        // ---- delete image ----
+        li.querySelector('.opt.del').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await deleteImageFromSession(id); 
+            // Re-sync the in-memory list used by the dock and refresh the rail
+            window.imageSet = (JSON.parse(localStorage.getItem('imageSet') || '[]')).map(String);
+            if (typeof renderDock === 'function') renderDock();
+            if (typeof updateDockActive === 'function') updateDockActive();
+        });
+
+        rail.appendChild(li);
+        io.observe(li);
+        });
+    };
+
+    // expose a tiny hook you can call from your existing navigation code
+    window.updateDockActive = function updateDockActive() {
+        const kids = rail.children;
+        for (let i = 0; i < kids.length; i++) {
+        kids[i].toggleAttribute('data-active', i === window.currentIndex);
+        kids[i].setAttribute('aria-selected', i === window.currentIndex ? 'true' : 'false');
+        }
+        // keep current centered
+        const currentEl = rail.children[window.currentIndex];
+        if (currentEl) currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    };
+
+    // smooth drag/scroll for mouse users
+    let dragging = false, startX = 0, startLeft = 0;
+    rail.addEventListener('mousedown', (e) => { dragging = true; startX = e.clientX; startLeft = rail.scrollLeft; rail.style.cursor = 'grabbing'; });
+    window.addEventListener('mousemove', (e) => { if (dragging) rail.scrollLeft = startLeft - (e.clientX - startX); });
+    window.addEventListener('mouseup',   () => { if (dragging) { dragging = false; rail.style.cursor = ''; } });
+
+    // keyboard: left/right to move highlight
+    rail.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') { e.preventDefault(); SELECT(Math.min(window.currentIndex + 1, window.imageSet.length - 1)); }
+        if (e.key === 'ArrowLeft')  { e.preventDefault(); SELECT(Math.max(window.currentIndex - 1, 0)); }
+    });
+
+    if (Array.isArray(window.imageSet)) renderDock();
+})();
+
+// ----- Class Counts helpers -----
+function countsFor(shapes) {
+    const c = Object.create(null);
+    for (const s of shapes) c[s.label] = (c[s.label] || 0) + 1;
+    return c; 
+}
+
+function entriesSorted(countMap) {
+    return Object.entries(countMap).sort((a,b) => a[0].localeCompare(b[0]));
+}
+
+function colorFor(label) {
+    return (classColors && classColors[label]) || '#888';
+}
+
+// update the cache for any image so 'All images' can use it without a re-fetch
+function updateCountsCacheFromAnnotations(imageId, annotations) {
+    const map = Object.create(null);
+    for (const a of (annotations || [])) {
+        const label = a.label || '';
+        map[label] = (map[label] || 0) + 1;
+    }
+    window.imageMeta[ String(imageId) ] = window.imageMeta[ String(imageId) ] || {};
+    window.imageMeta[ String(imageId) ].counts = map;
+    window.imageMeta[ String(imageId) ].at = Date.now();
+}
+
+// Cache per-image counts to avoid refetching
+window.imageMeta = window.imageMeta || {};
+
+function renderCountsCurrent() {
+    const box = document.getElementById('counts-current');
+    const empty = document.getElementById('counts-current-empty');
+    const totalEl = document.getElementById('counts-current-total');
+    if (!box) return;
+
+    const map = countsFor(shapes || []);
+    const rows = entriesSorted(map);
+
+    box.innerHTML = '';
+    if (!rows.length) {
+        empty?.removeAttribute('hidden');
+        if (totalEl) { totalEl.hidden = false; totalEl.textContent = 'Total: 0'; }
+        return;
+    }
+    empty?.setAttribute('hidden','');
+
+    for (const [label, n] of rows) {
+        const li = document.createElement('li');
+        li.className = 'count-row';
+        li.innerHTML = `
+        <span class="count-dot" style="background:${colorFor(label)}"></span>
+        <span class="count-label">${label}</span>
+        <span class="count-num">${n}</span>
+        `;
+        box.appendChild(li);
+    }
+
+    // total across all classes for this image
+    if (totalEl) {
+        const sum = rows.reduce((acc, [,n]) => acc + n, 0);
+        totalEl.hidden = false;
+        totalEl.textContent = `Total: ${sum} detected`;
+    }
+
+    // update cache for this image
+    const id = String(window.imageId);
+    window.imageMeta[id] = window.imageMeta[id] || {};
+    window.imageMeta[id].counts = map;
+    window.imageMeta[id].at = Date.now();
+}
+
+async function fetchCountsFor(id) {
+    try {
+        const res = await fetch(`/get-annotations/${id}/`);
+        if (!res.ok) return;
+        const data = await res.json(); 
+        const map = countsFor(Array.isArray(data.annotations) ? data.annotations : []);
+        window.imageMeta[id] = window.imageMeta[id] || {};
+        window.imageMeta[id].counts = map;
+        window.imageMeta[id].at = Date.now();
+    } catch (e) {
+        console.warn('counts fetch failed for', id, e);
+    }
+}
+
+async function renderCountsAll() {
+    const box = document.getElementById('counts-all');
+    const hint = document.getElementById('counts-all-hint');
+    if (!box) return;
+
+    const ids = (window.imageSet || []).map(String);
+    const totals = Object.create(null);
+    const missing = [];
+
+    for (const id of ids) {
+        const meta = window.imageMeta[id];
+        if (!meta || !meta.counts) { missing.push(id); continue; }
+        for (const [label, n] of Object.entries(meta.counts)) {
+        totals[label] = (totals[label] || 0) + n;
+        }
+    }
+
+    // Render what we have now
+    box.innerHTML = '';
+    for (const [label, n] of entriesSorted(totals)) {
+        const li = document.createElement('li');
+        li.className = 'count-row';
+        li.innerHTML = `
+        <span class="count-dot" style="background:${colorFor(label)}"></span>
+        <span class="count-label">${label}</span>
+        <span class="count-num">${n}</span>
+        `;
+        box.appendChild(li);
+    }
+
+    // Hint
+    if (!ids.length) {
+        hint.textContent = 'No images in batch.';
+    } else if (missing.length) {
+        hint.textContent = `Counting… (${ids.length - missing.length}/${ids.length})`;
+    } else {
+        hint.textContent = `Counted ${ids.length} image${ids.length>1?'s':''}.`;
+    }
+
+  // Backfill missing incrementally (throttle)
+    if (missing.length) {
+        const chunk = missing.slice(0, 12); // up to 12 per tick
+        for (const id of chunk) {
+        // eslint-disable-next-line no-await-in-loop
+        await fetchCountsFor(id);
+        }
+        // re-render to incorporate new data (queue to next frame)
+        requestAnimationFrame(renderCountsAll);
+    }
+}
+
+// Tabs switching for counts box
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.c-tab');
+    if (!btn) return;
+    const wrap = document.getElementById('counts-panel');
+    if (!wrap) return;
+
+    wrap.querySelectorAll('.c-tab').forEach(b => b.classList.toggle('active', b === btn));
+    wrap.querySelectorAll('.counts-pane').forEach(p => p.classList.remove('active'));
+    document.getElementById(btn.dataset.for)?.classList.add('active');
+
+    if (btn.dataset.for === 'c-all') {
+        renderCountsAll();
+    }
+});
 

@@ -4,6 +4,7 @@ from django.urls import path
 from .views import *
 from django.conf import settings
 from django.conf.urls.static import static
+from .views_import import *
 
 
 urlpatterns = [
@@ -15,8 +16,11 @@ urlpatterns = [
 
     # API endpoints
     path('upload-image/', UploadImageView.as_view(), name='upload-image'),
+    path("import-dataset/", ImportDatasetZipAPIView.as_view(), name="import_dataset"),
+    path("import-annotations/", ImportAnnotationsAPIView.as_view(), name="import_annotations"),
     path("image-index/<int:image_id>/", ImageIndexAPIView.as_view()),
     path("image-nav/<int:image_id>/<str:direction>/", ImageNavAPIView.as_view()),
+    path("images/meta/", views.images_meta, name="images_meta"),
     path('save-annotations/', SaveAnnotationAPIView.as_view(), name='save-annotations'),  # unified save
     path('get-annotations/<int:image_id>/', GetAnnotationsAPIView.as_view(), name='get_annotations'),
     path('thumb/<int:image_id>/', views.image_thumb, name='image_thumb'),
