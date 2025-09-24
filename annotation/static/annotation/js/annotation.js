@@ -447,6 +447,7 @@ function drawAll() {
         const drawY = (shape.y * imageScaleY) + canvasOffsetY;
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
+        const padding = 5;
 
         if (index === highlightedIndex) {
             ctx.strokeStyle = '#FFFF00'; 
@@ -466,7 +467,7 @@ function drawAll() {
             const buttonY = drawY - (buttonSize / 2);
 
             ctx.beginPath();
-            ctx.arc(buttonX, buttonY, buttonSize / 2, 0, 2 * Math.PI, false);
+            ctx.arc(buttonX + padding, buttonY, buttonSize / 2, 0, 2 * Math.PI, false);
             ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
             ctx.fill();
 
@@ -474,20 +475,33 @@ function drawAll() {
             ctx.font = "bold 14px Arial";
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('×', buttonX, buttonY + 1); 
+            ctx.fillText('×', buttonX + padding, buttonY); 
 
         } else {
             ctx.strokeStyle = shape.color || '#000';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 3;
         }
 
+        // Bounding box outline 
         ctx.strokeRect(drawX, drawY, drawW, drawH);
 
-        ctx.fillStyle = shape.color; 
-        ctx.font = "16px Arial";
+        const minFontSize = 8;
+        const maxFontSize = 20;
+        const desiredFontSize = drawH * 0.2;
+        const dynamicFontSize = Math.max(minFontSize, Math.min(desiredFontSize, maxFontSize));
+        ctx.font = `${dynamicFontSize}px Arial`;
+        const textWidth = ctx.measureText(shape.label).width;
+
+        // Bounding box label background
+        ctx.fillStyle = shape.color;
+        ctx.fillRect(drawX - 1, drawY - (dynamicFontSize + padding), textWidth * 1.8 , dynamicFontSize + padding);
+
+        // Bounding box label text
+        ctx.fillStyle = 'white';
+        ctx.lineWidth = 3;
         ctx.textAlign = 'start';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText(shape.label, drawX + 5, drawY - 5);
+        ctx.fillText(shape.label, drawX + padding, drawY - padding );
     });
 }
 
@@ -1239,7 +1253,65 @@ window.deleteImageFromSession = deleteImageFromSession;
     };
 
     // smooth drag/scroll for mouse users
-    let dragging = false, startX = 0, startLeft = 0;
+    let dragging = false, startX = 0, startLeft = 0,  dragFrom = 0, dragOffset = 0, threshold = 50;
+    function onPointerDownPull(e) {
+        dragging = true;
+        dragFrom = getPos(e);
+        startX = dragFrom;
+        dragOffset = 0;
+        track.style.cursor = 'grabbing';
+    }
+
+    function onPointerMovePull(e) {
+        if (!dragging) return;
+        let x = getPos(e);
+        dragOffset = (x - dragFrom) / 210; // 210px thumbs spacing
+        offset = Math.max(-2, Math.min(2, -dragOffset));
+        update(offset);
+    }
+
+    function onPointerUpPull(e) {
+        if (!dragging) return;
+        let x = getPos(e);
+        dragOffset = (x - dragFrom) / 210;
+        offset = -dragOffset;
+        if (dragOffset > 0.32) goTo(current - 1);
+        else if (dragOffset < -0.32) goTo(current + 1);
+        else goTo(current);
+        offset = 0;
+        update();
+        dragging = false;
+        track.style.cursor = '';
+    }
+
+    // --- Basic Swipe Handlers ---
+    function onPointerDownSwipe(e) {
+        dragging = true;
+        startX = getPos(e);
+        track.style.cursor = 'grab';
+    }
+
+    function onPointerMoveSwipe(e) {
+        if (!dragging) return;
+        // No real-time transform for basic swipe
+    }
+
+    function onPointerUpSwipe(e) {
+        if (!dragging) return;
+        let x = getPos(e);
+        let diff = x - startX;
+        if (diff > threshold) goTo(current - 1);
+        else if (diff < -threshold) goTo(current + 1);
+        dragging = false;
+        track.style.cursor = 'grab';
+    }
+
+    // --- Utility to Get Position ---
+    function getPos(e) {
+        return e.touches ? e.touches[0].clientX : e.clientX;
+    }
+
+
     rail.addEventListener('mousedown', (e) => { dragging = true; startX = e.clientX; startLeft = rail.scrollLeft; rail.style.cursor = 'grabbing'; });
     window.addEventListener('mousemove', (e) => { if (dragging) rail.scrollLeft = startLeft - (e.clientX - startX); });
     window.addEventListener('mouseup',   () => { if (dragging) { dragging = false; rail.style.cursor = ''; } });
