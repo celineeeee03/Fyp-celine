@@ -159,7 +159,9 @@
                 <h2 class="panel-title align-items-center">Annotation Coordinates</h2>
                 <div class="side-panel">
                   <section id="coord-panel" class="panel-box">
-                    <div id="shapes" class="coords-list"></div>
+                    <div id="shapes" class="coords-list">
+                    </div>
+                    <button id="delete-shape" class = "btn btn-danger"><i class="bi bi-trash3"></i></button>
                   </section>
                   <section id="counts-panel" class="panel-box">
                     <h2 class="panel-title align-items-center">Classes and Objects</h2>
@@ -193,7 +195,7 @@
             <div class="dock-meta">
               <span id="dock-count">0</span>
             </div>
-            <div id="dock-grip" class="dock-grip" title="Drag to resize" aria-hidden="true"></div>
+            {% comment %} <div id="dock-grip" class="dock-grip" title="Drag to resize" aria-hidden="true"></div> {% endcomment %}
           </div>
           <div class="dock-body">
             <!-- Horizontal rail (virtualized & lazy) -->

@@ -402,7 +402,6 @@ main {
 
 #shapes {
     list-style-type: none;
-    /* Removes bullet points */
     padding: 0;
     margin-top: 1rem;
     max-height: none !important;
@@ -411,7 +410,6 @@ main {
 
 #shapes li.highlighted {
     background-color: #dbeafe;
-    /* A light blue highlight color */
     font-weight: bold;
 }
 
@@ -590,7 +588,7 @@ main {
     color: #9fb1c1;
 }
 
-.dock-grip {
+/* .dock-grip {
     width: 100vw;
     height: 24px;
     border-radius: 7px;
@@ -599,7 +597,7 @@ main {
         radial-gradient(circle 3px at 16px 16px, #000 98%, transparent);
     cursor: ns-resize;
     justify-self: end;
-}
+} */
 
 /* --- Rail --- */
 .dock-body {

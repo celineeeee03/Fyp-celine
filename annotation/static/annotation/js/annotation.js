@@ -4,6 +4,9 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const MIN_SCALE = 0.25, MAX_SCALE = 6, SCALE_STEP = 1.25;
 const handleSize = 8;
+const padding = 5;
+const minFontSize = 8;
+const maxFontSize = 20;
 
 let startX = 0;
 let startY = 0;
@@ -16,11 +19,12 @@ let canvasOffsetX = 0;
 let canvasOffsetY = 0;
 let imageScaleX = 1;
 let imageScaleY = 1;
-let highlightedIndex = -1;
 let panning = false;
 let panStart = { x: 0, y: 0 };
 let currentTool = 'cursor';  
 let view = { scale: 1, panX: 0, panY: 0 };
+// Note: Hover is only for visual purpose; click-to-select (selectedShapeIndex) replaces hover-like-selection (highlightedIndex) 
+let hoverIndex = -1;
 let selectedShapeIndex = -1;
 let isResizing = false;
 let isMoving = false;
@@ -198,33 +202,49 @@ canvas.addEventListener('mousedown', (e) => {
     }
 
     // --- LOGIC for moving and resizing ---
-    if (currentTool === 'cursor' && highlightedIndex !== -1) {
-        selectedShapeIndex = highlightedIndex;
-        const shape = shapes[selectedShapeIndex];
+    if (currentTool === 'cursor') {
         const rect = canvas.getBoundingClientRect();
         
         // Convert mouse coordinates to canvas coordinates
         const mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
         const mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
         
-        const handle = getHandle(mouseX, mouseY, shape);
+        // topmost to bottom
+        let hit = -1;
+        for(let i = shapes.length - 1; i >= 0; i--){
+            const s = shapes[i];
+            const x = (s.x * imageScaleX) + canvasOffsetX;
+            const y = (s.y * imageScaleY) + canvasOffsetY;
+            const w = s.w * imageScaleX;
+            const h = s.h * imageScaleY;
+            if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h){ 
+                hit = i; 
+                break; 
+            }
+        }
 
+        // clicked empty; clear selection
+        if (hit === -1) {
+            selectedShapeIndex = -1;
+            drawAll(hoverIndex);
+            return;
+        }
+
+        // select the box we click 
+        selectedShapeIndex = hit;
+        const shape = shapes[selectedShapeIndex];
+
+        const handle = getHandle(mouseX, mouseY, shape);
         if (handle) {
             isResizing = true;
             resizeHandle = handle;
+            return; 
         } else {
-            // Check if inside the box to start moving
-            const drawX = (shape.x * imageScaleX) + canvasOffsetX;
-            const drawY = (shape.y * imageScaleY) + canvasOffsetY;
-            const drawW = shape.w * imageScaleX;
-            const drawH = shape.h * imageScaleY;
-
-            if (mouseX > drawX && mouseX < drawX + drawW && mouseY > drawY && mouseY < drawY + drawH) {
-                isMoving = true;
-                startX = mouseX;
-                startY = mouseY;
-            }
+            isMoving = true;
         }
+        startX = mouseX;
+        startY = mouseY;
+        drawAll(hoverIndex)
     }
 });
 
@@ -271,7 +291,14 @@ canvas.addEventListener('mousemove', (e) => {
 
     // --- LOGIC FOR RESIZING ---
     if (isResizing) {
-        const shape = shapes[selectedShapeIndex];
+        const i = selectedShapeIndex;
+        if (i < 0 || !shapes[i]) { 
+            isResizing = false; 
+            resizeHandle = ''; 
+            return; 
+        }
+
+        const shape = shapes[i];
         const imageMouseX = (mouseX - canvasOffsetX) / imageScaleX;
         const imageMouseY = (mouseY - canvasOffsetY) / imageScaleY;
 
@@ -308,7 +335,13 @@ canvas.addEventListener('mousemove', (e) => {
 
     // --- LOGIC FOR MOVING ---
     if (isMoving) {
-        const shape = shapes[selectedShapeIndex];
+        const i = selectedShapeIndex;
+        if (i < 0 || !shapes[i]) { 
+            isMoving = false; 
+            return; 
+        }
+
+        const shape = shapes[i];
         const dx = (mouseX - startX) / imageScaleX;
         const dy = (mouseY - startY) / imageScaleY;
 
@@ -355,17 +388,16 @@ canvas.addEventListener('mousemove', (e) => {
     canvas.style.cursor = newCursor;
     
     // Update highlighting
-    if (highlightedIndex !== foundIndex) {
-        highlightedIndex = foundIndex;
-        drawAll();
+    if (hoverIndex !== foundIndex) {
+    hoverIndex = foundIndex;
+    drawAll(hoverIndex);
 
-        document.querySelectorAll('#shapes .shape-item').forEach(item => {
-            if (parseInt(item.dataset.index) === highlightedIndex) {
-                item.classList.add('highlighted');
-            } else {
-                item.classList.remove('highlighted');
-            }
-        });
+    // Update list classes to reflect selection, not hover:
+    document.querySelectorAll('#shapes .shape-item').forEach(item => {
+        const idx = parseInt(item.dataset.index, 10);
+        item.classList.toggle('selected', idx === selectedShapeIndex);
+        // let CSS :hover handle hover visuals in the list (see CSS below)
+    });
     }
 });
 
@@ -385,19 +417,21 @@ canvas.addEventListener('mouseup', async() => {
     // --- LOGIC for finalizing move/resize ---
     if (isResizing || isMoving) {
         // Normalize box if width/height is negative
-        const shape = shapes[selectedShapeIndex];
-        if (shape.w < 0) {
-            shape.x += shape.w;
-            shape.w = -shape.w;
-        }
-        if (shape.h < 0) {
-            shape.y += shape.h;
-            shape.h = -shape.h;
+        const i = selectedShapeIndex;
+        if (i >= 0 && shapes[i]){
+            const shape = shapes[i];
+            if (shape.w < 0) {
+                shape.x += shape.w;
+                shape.w = -shape.w;
+            }
+            if (shape.h < 0) {
+                shape.y += shape.h;
+                shape.h = -shape.h;
+            }
         }
 
         isResizing = false;
         isMoving = false;
-        selectedShapeIndex = -1;
         
         updateShapeList();
         renderCountsCurrent();
@@ -406,9 +440,10 @@ canvas.addEventListener('mouseup', async() => {
     }
 });
 
+// Click handler for direct delete the annotation box
 canvas.addEventListener('click', async (e) => {
-    // Prevent click actions during other operations
-    if (highlightedIndex === -1 || drawing || panning || isMoving || isResizing) return;
+    // Case 1: Prevent click actions during other operations
+    if (drawing || panning || isMoving || isResizing) return;
 
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -416,40 +451,105 @@ canvas.addEventListener('click', async (e) => {
     const canvasMouseX = (e.clientX - rect.left) * scaleX;
     const canvasMouseY = (e.clientY - rect.top) * scaleY;
 
-    const shape = shapes[highlightedIndex];
-    const drawX = (shape.x * imageScaleX) + canvasOffsetX;
-    const drawY = (shape.y * imageScaleY) + canvasOffsetY;
-    const drawW = shape.w * imageScaleX;
-    
-    const buttonSize = 20;
-    const buttonX = drawX + drawW - (buttonSize / 2);
-    const buttonY = drawY - (buttonSize / 2);
+    let hit = -1;
+    for (let i = shapes.length - 1; i >= 0; i--) {
+        const shape = shapes[i];
+        const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+        const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+        const drawW = shape.w * imageScaleX;
+        const drawH = shape.h * imageScaleY;
+        if (canvasMouseX >= drawX && canvasMouseX <= drawX + drawW && canvasMouseY >= drawY && canvasMouseY <= drawY + drawH ){
+            hit = i;
+            break;
+        }
+    }
 
-    const distance = Math.sqrt((canvasMouseX - buttonX) ** 2 + (canvasMouseY - buttonY) ** 2);
+    if (hit === -1) {
+        selectedShapeIndex = -1;
+        drawAll(hoverIndex);
+        return;
+    }
 
-    if (distance <= buttonSize / 2) {
-        shapes.splice(highlightedIndex, 1);
-        
-        highlightedIndex = -1;
+     // select what we clicked
+    selectedShapeIndex = hit;
 
-        drawAll(); 
+    const s = shapes[selectedShapeIndex];
+    const x = (s.x * imageScaleX) + canvasOffsetX;
+    const y = (s.y * imageScaleY) + canvasOffsetY;
+    const w = s.w * imageScaleX;
+    const h = s.h * imageScaleY;
+    const fs = Math.max(minFontSize, Math.min(h * 0.2, maxFontSize));
+    const r  = fs / 1.5;
+    const bx = x + w - (r / 2);
+    const by = y - (r / 2);
+
+    const hitDelete = Math.hypot(canvasMouseX - bx, canvasMouseY - by) <= (r / 2);
+
+    if (hitDelete) {
+        shapes.splice(selectedShapeIndex, 1);
+        selectedShapeIndex = -1;
+        isResizing = false;
+        isMoving = false;
+        resizeHandle = '';
+        drawAll(hoverIndex);
+        updateShapeList();
+        saveHistoryState();
+        await ensureSaved();
+    } else {
+        drawAll(hoverIndex);
         updateShapeList(); 
         saveHistoryState();
         await ensureSaved();
     }
 });
 
+// Add a visible “Delete” button to the annotation coordinates list
+const delShapeBtn = document.getElementById('delete-shape');
+if (delShapeBtn) delShapeBtn.addEventListener('click', async () => {
+    if (selectedShapeIndex === -1) return;
+    shapes.splice(selectedShapeIndex, 1);
+    selectedShapeIndex = -1;
+    isResizing = false;
+    isMoving = false;
+    resizeHandle = '';
+    drawAll();
+    updateShapeList();
+    saveHistoryState();
+    await ensureSaved();
+});
+
+// Delete selected box with delete/backspace with keyboard support
+document.addEventListener('keydown', async(e) => {
+    if (e.key!== 'Delete' && e.key!== 'Backspace') 
+        return;
+    if (selectedShapeIndex === -1) return;
+
+    shapes.splice(selectedShapeIndex, 1);
+    selectedShapeIndex = -1;
+    selectedShapeIndex = -1;
+
+    drawAll();
+    updateShapeList();
+    saveHistoryState();
+    await ensureSaved();
+});
+
+
 // -----Draw all bounding boxes-----
-function drawAll() {
+function drawAll(hover = -1) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     shapes.forEach((shape, index) => {
         const drawX = (shape.x * imageScaleX) + canvasOffsetX;
         const drawY = (shape.y * imageScaleY) + canvasOffsetY;
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
-        const padding = 5;
 
-        if (index === highlightedIndex) {
+        const desiredFontSize = drawH * 0.2;
+        const dynamicFontSize = Math.max(minFontSize, Math.min(desiredFontSize, maxFontSize));
+        ctx.font = `${dynamicFontSize}px Arial`;
+        const textWidth = ctx.measureText(shape.label).width;
+
+        if (index === selectedShapeIndex) {
             ctx.strokeStyle = '#FFFF00'; 
             ctx.lineWidth = 4;
             
@@ -462,45 +562,48 @@ function drawAll() {
             ctx.fillRect(drawX + drawW - halfHandle, drawY + drawH - halfHandle, handleSize, handleSize);
             
             // --- DRAW DELETE BUTTON ---
-            const buttonSize = 20;
+            const buttonSize = dynamicFontSize / 1.5;
             const buttonX = drawX + drawW - (buttonSize / 2);
             const buttonY = drawY - (buttonSize / 2);
 
             ctx.beginPath();
-            ctx.arc(buttonX + padding, buttonY, buttonSize / 2, 0, 2 * Math.PI, false);
+            ctx.arc(buttonX, buttonY, buttonSize, 0, 2 * Math.PI);
             ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
             ctx.fill();
 
-            ctx.fillStyle = 'white';
-            ctx.font = "bold 14px Arial";
+            ctx.fillStyle = '#fff';
+            ctx.font = `bold ${dynamicFontSize}px Arial`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('×', buttonX + padding, buttonY); 
+            ctx.fillText('×', buttonX, buttonY); 
 
         } else {
+            // default outline
             ctx.strokeStyle = shape.color || '#000';
-            ctx.lineWidth = 3;
+            ctx.lineWidth   = 3;
+
+            // Hover outline (*)
+            if (index === hover){
+                ctx.save(); //Save the entire canvas state temporarily with in-built 
+                ctx.strokeStyle = '#FFFF00';
+                ctx.lineWidth = 6;
+                ctx.setLineDash([12, 6])
+                ctx.strokeRect(drawX, drawY, drawW, drawH);
+                ctx.restore();
+            }
         }
 
         // Bounding box outline 
         ctx.strokeRect(drawX, drawY, drawW, drawH);
 
-        const minFontSize = 8;
-        const maxFontSize = 20;
-        const desiredFontSize = drawH * 0.2;
-        const dynamicFontSize = Math.max(minFontSize, Math.min(desiredFontSize, maxFontSize));
-        ctx.font = `${dynamicFontSize}px Arial`;
-        const textWidth = ctx.measureText(shape.label).width;
-
-        // Bounding box label background
-        ctx.fillStyle = shape.color;
-        ctx.fillRect(drawX - 1, drawY - (dynamicFontSize + padding), textWidth * 1.8 , dynamicFontSize + padding);
-
-        // Bounding box label text
-        ctx.fillStyle = 'white';
+        // Bounding box label background and text
+        ctx.fillStyle = shape.color || '#000';
         ctx.lineWidth = 3;
+        ctx.fillRect(drawX - 1, drawY - (dynamicFontSize + padding), textWidth * dynamicFontSize / 5 , dynamicFontSize + padding);
+
         ctx.textAlign = 'start';
         ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#fff';
         ctx.fillText(shape.label, drawX + padding, drawY - padding );
     });
 }
@@ -522,13 +625,18 @@ function updateShapeList() {
 
         // Add event listeners directly to the clickable header
         summary.addEventListener('mouseenter', () => {
-            highlightedIndex = index;
-            drawAll(); // Redraw canvas to highlight the box
+            hoverIndex = index;
+            drawAll(hoverIndex); // Redraw canvas to highlight the box
         });
         
         summary.addEventListener('mouseleave', () => {
-            highlightedIndex = -1;
-            drawAll(); // Redraw canvas to remove highlight
+            hoverIndex = -1;
+            drawAll(hoverIndex); // Redraw canvas to remove highlight
+        });
+
+        summary.addEventListener('click', () => {
+            selectedShapeIndex = index;
+            drawAll(hoverIndex);
         });
 
         const coords = document.createElement('div');
@@ -783,9 +891,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // quick escape to cursor
-    document.addEventListener('keydown', e => { 
+    // keyboard support for cursor, undo and redo
+    document.addEventListener('keydown', async(e) => { 
         if (e.key === 'Escape') setTool('cursor'); 
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){
+            e.preventDefault(); 
+            undo();
+            await ensureSaved();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y'){
+            e.preventDefault(); 
+            redo();
+            await ensureSaved();
+        }
     });
 
     // Color pickers per class (optional)
@@ -846,7 +964,7 @@ async function gotoImage(newId, navMeta){
     // undoStack = [];
     historyState = [];
     historyIndex = -1
-    highlightedIndex = -1;
+    selectedShapeIndex = -1;
     view = { scale: 1, panX: 0, panY: 0 };
     applyViewport();
 
@@ -1118,27 +1236,27 @@ window.deleteImageFromSession = deleteImageFromSession;
         toggleBtn.setAttribute('aria-expanded', (newState !== 'true').toString());
     });
 
-    // ---- resize (drag grip) ----
-    let resizing = false, startY = 0, startH = 0;
-    grip.addEventListener('mousedown', (e) => {
-        resizing = true; startY = e.clientY;
-        startH = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h')) || 120;
-        document.body.style.userSelect = 'none';
-    });
-    window.addEventListener('mousemove', (e) => {
-        if (!resizing) return;
-        const dy = startY - e.clientY;
-        // From collapse height to full height with some extend
-        const next = Math.max(30, Math.min(120, startH + dy)); 
-        dock.style.setProperty('--dock-h', `${next}px`);
-    });
-    window.addEventListener('mouseup', () => {
-        if (!resizing) return;
-        resizing = false;
-        const h = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h'));
-        localStorage.setItem('dock.h', String(Math.round(h)));
-        document.body.style.userSelect = '';
-    });
+    // ---- resize (drag grip) ---- (remove resize)
+    // let resizing = false, startY = 0, startH = 0;
+    // grip.addEventListener('mousedown', (e) => {
+    //     resizing = true; startY = e.clientY;
+    //     startH = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h')) || 120;
+    //     document.body.style.userSelect = 'none';
+    // });
+    // window.addEventListener('mousemove', (e) => {
+    //     if (!resizing) return;
+    //     const dy = startY - e.clientY;
+    //     // From collapse height to full height with some extend
+    //     const next = Math.max(30, Math.min(120, startH + dy)); 
+    //     dock.style.setProperty('--dock-h', `${next}px`);
+    // });
+    // window.addEventListener('mouseup', () => {
+    //     if (!resizing) return;
+    //     resizing = false;
+    //     const h = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h'));
+    //     localStorage.setItem('dock.h', String(Math.round(h)));
+    //     document.body.style.userSelect = '';
+    // });
 
     // ---- Jump to an image by index in the current batch ----
     window.gotoIndex = async function gotoIndex(idx) {
@@ -1318,8 +1436,14 @@ window.deleteImageFromSession = deleteImageFromSession;
 
     // keyboard: left/right to move highlight
     rail.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowRight') { e.preventDefault(); SELECT(Math.min(window.currentIndex + 1, window.imageSet.length - 1)); }
-        if (e.key === 'ArrowLeft')  { e.preventDefault(); SELECT(Math.max(window.currentIndex - 1, 0)); }
+        if (e.key === 'ArrowRight') { 
+            e.preventDefault(); 
+            SELECT(Math.min(window.currentIndex + 1, window.imageSet.length - 1)); 
+        }
+        if (e.key === 'ArrowLeft')  { 
+            e.preventDefault(); 
+            SELECT(Math.max(window.currentIndex - 1, 0)); 
+        }
     });
 
     if (Array.isArray(window.imageSet)) renderDock();
