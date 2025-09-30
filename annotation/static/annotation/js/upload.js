@@ -38,7 +38,6 @@ const progressArea = document.querySelector(".progress_area");
 const uploadedArea = document.querySelector(".uploaded_area");
 const postUploadModal = document.getElementById("postUploadModal");
 const OnlyImageBtn = document.getElementById("btnOnlyImage");
-const UploadDatasetBtn = document.getElementById("btnUploadDataset");
 const AddAnnotationBtn = document.getElementById("btnAddAnnotation");
 const btnCloseModal = document.getElementById("btnCloseModal");
 const datasetInput = document.getElementById("datasetInput");
