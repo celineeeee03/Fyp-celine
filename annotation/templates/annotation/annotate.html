@@ -155,14 +155,15 @@
               <!-- ======= On the Right =======-->
               <div class="info-col">
                 <!-- ======= Annotation Info Right top =======-->
-                <!-- ======= Classes and Object panel on the right bottom =======-->
-                <h2 class="panel-title align-items-center">Annotation Coordinates</h2>
                 <div class="side-panel">
                   <section id="coord-panel" class="panel-box">
-                    <div id="shapes" class="coords-list"></div>
+                    <h2 class="panel-title d-flex align-items-center justify-content-between">Annotation Coordinates</h2>
+                    <div id="shapes" class="coords-list">
+                    </div>
                   </section>
+                  <!-- ======= Classes and Object panel on the right bottom =======-->
                   <section id="counts-panel" class="panel-box">
-                    <h2 class="panel-title align-items-center">Classes and Objects</h2>
+                    <h2 class="panel-title d-flex align-items-center justify-content-between">Classes and Objects</h2>
                     <div class="counts-tabs">
                       <button class="c-tab active" data-for="c-img" type="button">This image</button>
                       <button class="c-tab" data-for="c-all" type="button">All images</button>
@@ -193,11 +194,12 @@
             <div class="dock-meta">
               <span id="dock-count">0</span>
             </div>
-            <div id="dock-grip" class="dock-grip" title="Drag to resize" aria-hidden="true"></div>
           </div>
           <div class="dock-body">
             <!-- Horizontal rail (virtualized & lazy) -->
             <div id="thumb-rail" class="thumb-rail" role="listbox" tabindex="0" aria-label="Session thumbnails"></div>
+            <button id="dock-prev" class="dock-pager" aria-label="Previous page" type="button">‹</button>
+            <button id="dock-next" class="dock-pager" aria-label="Next page"     type="button">›</button>
           </div>
         </div> <!-- ======= End of Bottom Dock =======--> 
     </div> <!-- ======= End of Site Wrap =======-->
