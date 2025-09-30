@@ -7,7 +7,7 @@ main {
     display: flex;
     flex-direction: column;
     flex: 1;
-    background: rgba(var(--inverse-color-rgb), 0.02);
+    background: #fff;
     overflow: hidden;
     min-height: 0; 
 }
@@ -39,7 +39,6 @@ main {
     font-size: .8rem;
     line-height: 1;
     text-decoration: none;
-    /* border-radius: .5rem; */
     z-index: 1;
 }
 
@@ -71,12 +70,10 @@ main {
 
 .sidebar-sticky {
     position: relative;
-    left: .25rem;
     border-radius: 12px;
     color: #565656 !important;
     padding: 1rem 0;
     background: var(--bs-secondary);
-    backdrop-filter: blur(20px);
     box-shadow: -2px -2px 12px 0px #fff9,
                 -4px -4px 5px 0px #fff9,
                 2px 2px 2px 0px #0002,
@@ -288,11 +285,9 @@ main {
     align-items: center;
     justify-content: center;
     border-radius: 8px;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    background: #EFF0F2;
-    box-shadow: inset 7px 7px 10px #cbced1, 
-                inset -2px -2px 20px #cbced1;
+    background: rgba(var(--inverse-color-rgb), 0.02);
+    box-shadow: inset 2px 2px 2px #cbced1, 
+                inset -2px -2px 2px #cbced1;
     overflow: hidden;
 }
 
@@ -320,15 +315,6 @@ main {
 .info-col {
     flex-shrink: 0;
     width: auto;
-    padding: 1rem;
-    background: #fff;
-    backdrop-filter: blur(20px);
-    /* box-shadow: inset 3px 3px 8px #cbced1,
-                inset -6px -6px 8px white; */
-    box-shadow: 2px 2px 2px #cbced1,
-                -2px -2px 2px #cbced1;
-    border-radius: 8px;
-    padding-top: 1rem;
     display: flex !important;
     flex-direction: column !important;
     min-height: 0;
@@ -344,9 +330,13 @@ main {
 .panel-box {
     background: #EFF0F2;
     border-radius: 12px;
-    padding: 10px;
-    box-shadow: 2px 2px 6px #cbced1,
-        -6px -6px 6px white;
+    padding: 15px;
+    background: var(--bs-secondary);
+    backdrop-filter: blur(20px);
+    box-shadow: -2px -2px 12px 0px #fff9,
+                -4px -4px 5px 0px #fff9,
+                2px 2px 2px 0px #0002,
+                4px 4px 5px 0px #0001;
     flex-direction: column;
     min-height: 0;
 }
@@ -388,7 +378,7 @@ main {
     font-family: monospace;
 }
 
-.shape-item.highlighted>summary {
+.shape-item.selected>summary {
     background-color: #dbeafe;
     color: var(--bs-primary-hover);
 }
@@ -434,9 +424,9 @@ main {
 /* --- Counts box --- */
 .counts-tabs {
     display: flex;
-    justify-content: space-between;
+    justify-content: space-around;
     align-items: center;
-    background: #EFF0F2;
+    background: var(--bs-secondary);
     border-radius: 10px;
 }
 
@@ -444,18 +434,19 @@ main {
     padding: .35rem 1.5rem;
     background-color: #fff;
     border: none;
-    color: #898989;
+    color: #565656;
     font-weight: 600;
     border-radius: 10px;
     box-shadow: 2px 2px 4px #cbced1;
 }
 
 .c-tab.active {
-    background: #dbeafe;
     border: none;
-    box-shadow: inset 2px 2px 6px white, 1px 1px 3px #cbced1;
+    background: #0001;
+    box-shadow: inset 2px 2px 2px #cbced1,
+                inset -2px -2px 2px white;
     border-radius: 10px;
-    color: #565656;
+    color: var(--bs-primary-hover)
 }
 
 .counts-pane {
@@ -525,7 +516,8 @@ main {
 
 /* --- Bottom dock container --- */
 .dock {
-    --dock-h: 120px;
+    --dock-h: 100px;
+    width: 100vw;
     position: fixed;
     bottom: 0px;
     z-index: 40;
@@ -588,17 +580,6 @@ main {
     color: #9fb1c1;
 }
 
-/* .dock-grip {
-    width: 100vw;
-    height: 24px;
-    border-radius: 7px;
-    background: #0001;
-    mask: radial-gradient(circle 3px at 8px 8px, #000 98%, transparent),
-        radial-gradient(circle 3px at 16px 16px, #000 98%, transparent);
-    cursor: ns-resize;
-    justify-self: end;
-} */
-
 /* --- Rail --- */
 .dock-body {
     height: 100%;
@@ -613,7 +594,7 @@ main {
     overflow-x: auto;
     overflow-y: hidden;
     scroll-snap-type: x proximity;
-    padding: 8px 26px;
+    padding: 5px 26px;
 }
 
 /* --- Individual thumbnail --- */
@@ -644,7 +625,7 @@ main {
 /* --- Curved hover actions --- */
 .thumb .opts {
     position: absolute;
-    inset: 0;
+    inset: 2.5em 0px 0px;
     pointer-events: none;
     z-index: 999;
 }
@@ -718,12 +699,16 @@ main {
 /* large batches: compact mode kicks in when space is tight */
 @media (max-height: 720px) {
     .dock {
-        --dock-h: 120px;
+        --dock-h: 90px;
     }
 
     .thumb {
         width: 56px;
         height: 56px;
+    }
+
+    .thumb .opts {
+        inset: 3em 0px 0px;
     }
 }
 
