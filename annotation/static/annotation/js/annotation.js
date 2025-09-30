@@ -1323,7 +1323,7 @@ window.deleteImageFromSession = deleteImageFromSession;
         if (!Array.isArray(window.imageSet)) return;
         const images = window.imageSet;
         countEl.textContent = images.length;
-        // countEl.textContent = `${images.length} image${images.length !== 1 ? 's' : ''}`;
+        
 
         rail.innerHTML = '';
         images.forEach((id, idx) => {
@@ -1368,7 +1368,7 @@ window.deleteImageFromSession = deleteImageFromSession;
         });
     };
 
-    // expose a tiny hook you can call from your existing navigation code
+    // wire paging behavior with smooth next/prev
     window.updateDockActive = function updateDockActive() {
         const kids = rail.children;
         for (let i = 0; i < kids.length; i++) {
@@ -1380,24 +1380,67 @@ window.deleteImageFromSession = deleteImageFromSession;
         if (currentEl) currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
     };
 
-    // smooth drag/scroll for mouse users
-    let dragging = false, startX = 0, startLeft = 0,  dragFrom = 0, dragOffset = 0, threshold = 50;
+   (function initDockPaging(){
+        const rail = document.getElementById('thumb-rail');
+        if (!rail) return;
 
-    rail.addEventListener('mousedown', (e) => { dragging = true; startX = e.clientX; startLeft = rail.scrollLeft; rail.style.cursor = 'grabbing'; });
-    window.addEventListener('mousemove', (e) => { if (dragging) rail.scrollLeft = startLeft - (e.clientX - startX); });
-    window.addEventListener('mouseup',   () => { if (dragging) { dragging = false; rail.style.cursor = ''; } });
+        const prevBtn = document.getElementById('dock-prev');
+        const nextBtn = document.getElementById('dock-next');
 
-    // keyboard: left/right to move highlight
-    rail.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowRight') { 
-            e.preventDefault(); 
-            SELECT(Math.min(window.currentIndex + 1, window.imageSet.length - 1)); 
+        // How far to move per page (≈ visible width minus a little)
+        const pageSize = () => Math.max(120, Math.floor(rail.clientWidth * 0.9));
+
+        function page(direction){  // -1 = left, +1 = right
+            rail.scrollBy({ left: direction * pageSize(), behavior: 'smooth' });
         }
-        if (e.key === 'ArrowLeft')  { 
-            e.preventDefault(); 
-            SELECT(Math.max(window.currentIndex - 1, 0)); 
+
+        function updatePagerDisabled(){
+            // Pad by 2px to avoid flicker at edges
+            const maxLeft = rail.scrollWidth - rail.clientWidth;
+            const left    = rail.scrollLeft;
+            prevBtn.disabled = left <= 2;
+            nextBtn.disabled = left >= maxLeft - 2;
         }
-    });
+
+        // Clicks
+        prevBtn.addEventListener('click', () => page(-1));
+        nextBtn.addEventListener('click', () => page(+1));
+
+        // Keyboard when the rail has focus
+        rail.tabIndex = 0; 
+        rail.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft')  { e.preventDefault(); page(-1); }
+            if (e.key === 'ArrowRight') { e.preventDefault(); page(+1); }
+            if (e.key === 'Home')       { e.preventDefault(); rail.scrollTo({left: 0, behavior:'smooth'}); }
+            if (e.key === 'End')        { e.preventDefault(); rail.scrollTo({left: rail.scrollWidth, behavior:'smooth'}); }
+        });
+
+        // Keep the disabled state correct
+        rail.addEventListener('scroll', updatePagerDisabled, { passive:true });
+        window.addEventListener('resize', () => {
+            // Snap to nearest page after big resizes
+            const newLeft = Math.round(rail.scrollLeft / pageSize()) * pageSize();
+            rail.scrollTo({ left: newLeft });
+            updatePagerDisabled();
+        });
+
+        // Initial state (after first render)
+        // requestAnimationFrame(updatePagerDisabled);
+        window._updateDockPager = () => updatePagerDisabled();
+        requestAnimationFrame(() => window._updateDockPager?.());
+    })();
+
+    // keyboard: left/right to move highlight when thumb is focus 
+    // thumb.addEventListener('keydown', (e) => {
+    //     if (e.key === 'ArrowRight') { 
+    //         e.preventDefault(); 
+    //         SELECT(Math.min(window.currentIndex + 1, window.imageSet.length - 1)); 
+    //     }
+    //     if (e.key === 'ArrowLeft')  { 
+    //         e.preventDefault(); 
+    //         SELECT(Math.max(window.currentIndex - 1, 0)); 
+    //     }
+    // });
 
     if (Array.isArray(window.imageSet)) renderDock();
 })();

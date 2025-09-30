@@ -22,7 +22,7 @@ main {
 /* Top Nav Bar */
 .toolbar {
     z-index: 1;
-    background: #EFF0F2 !important;
+    background: var(--bs-secondary) !important;
     color: #565656 !important;
     box-shadow: 2px 2px 2px #cbced1, 4px 4px 8px #F7FAFE;
 }
@@ -35,7 +35,7 @@ main {
     gap: 2px;
     padding: .3rem .2rem;
     border: 0;
-    background: #EFF0F2 !important;
+    background: var(--bs-secondary) !important;
     font-size: .8rem;
     line-height: 1;
     text-decoration: none;
@@ -48,7 +48,7 @@ main {
 
 #vehicle-class-container {
     position: relative;
-    background: #EFF0F2 !important;
+    background: var(--bs-secondary) !important;
     color: #565656 !important;
 }
 
@@ -533,7 +533,7 @@ main {
 
 /* --- Bottom dock container --- */
 .dock {
-    --dock-h: 100px;
+    --dock-h: 110px;
     width: 100vw;
     position: fixed;
     bottom: 0px;
@@ -564,6 +564,7 @@ main {
     font-size: .8rem !important;
     background: #EFF0F2;
     box-shadow: 2px 2px 4px #cbced1, 4px 4px 8px #F7FAFE;
+    z-index: 99;
 }
 
 .dock-header .chev,
@@ -610,9 +611,74 @@ main {
     align-items: flex-end;
     overflow-x: auto;
     overflow-y: hidden;
-    scroll-snap-type: x proximity;
-    padding: 5px 26px;
+    scroll-behavior: smooth;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-gutter: stable;
+    scrollbar-width: none;
+    padding: 10px 16px;
 }
+
+.thumb-rail::before,
+.thumb-rail::after {
+    content: "";
+    position: sticky;
+    top: 0;
+    width: 24px;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.thumb-rail::before {
+    left: 0;
+}
+
+.thumb-rail::after {
+    left: calc(100% - 24px);
+}
+
+.dock-pager {
+    position: absolute;
+    bottom: 8px;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 0;
+    outline: 0;
+    display: grid;
+    place-items: center;
+    color: #565656;
+    background-color: #fff;
+    font-size: 18px;
+    line-height: .5;
+    box-shadow: 2px 2px 2px #cbced1;
+    transition: transform .12s ease, opacity .12s ease, background .12s ease;
+    z-index: 41;
+}
+
+#dock-prev {
+    left: 8px;
+}
+
+#dock-next {
+    right: 8px;
+}
+
+.dock-pager:hover {
+    color: var(--bs-primary-hover);
+    transform: scale(1.06);
+}
+
+.dock-pager:active {
+    transform: scale(.98);
+}
+
+.dock-pager[disabled] {
+    /* opacity: .35; */
+    pointer-events: none;
+}
+
 
 /* --- Individual thumbnail --- */
 .thumb {
@@ -622,7 +688,7 @@ main {
     flex: 0 0 auto;
     scroll-snap-align: center;
     outline: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+    box-shadow: 2px 3px 2px #cbced1;
     transition: transform .12s ease, outline-color .12s ease, box-shadow .12s ease;
 }
 
@@ -632,6 +698,9 @@ main {
     object-fit: cover;
     display: block;
     background: #565656;
+    user-select: none;
+    -webkit-user-drag: none;
+    pointer-events: none;
 }
 
 .thumb[data-active="true"] {
@@ -642,7 +711,7 @@ main {
 /* --- Curved hover actions --- */
 .thumb .opts {
     position: absolute;
-    inset: 2.5em 0px 0px;
+    inset: 1.8em 0px 0px;
     pointer-events: none;
     z-index: 999;
 }
@@ -653,7 +722,6 @@ main {
     bottom: 50%;
     translate: -50% 0;
     background: #fff;
-    box-shadow: 2px 2px 2px #cbced1;
     border: 1px solid rgba(255, 255, 255, .12);
     border-radius: 999px;
     padding: 3px 8px;
@@ -695,7 +763,6 @@ main {
 
 .opt.del {
     color: #dc3545;
-    /* border-color: rgba(255, 0, 0, .25); */
 }
 
 .opt.prev {
@@ -710,13 +777,14 @@ main {
 .opt.prev:hover,
 .opt.sel:hover {
     transform: scale(105%);
-    box-shadow: inset 2px 2px 2px #cbced1, inset -2px -2px 2px white;
+    background-color: var(--bs-secondary);
+    color: var(--bs-primary-hover);
 }
 
 /* large batches: compact mode kicks in when space is tight */
 @media (max-height: 720px) {
     .dock {
-        --dock-h: 90px;
+        --dock-h: 105px;
     }
 
     .thumb {
@@ -725,7 +793,7 @@ main {
     }
 
     .thumb .opts {
-        inset: 3em 0px 0px;
+        inset: 1.5em 0px 0px;
     }
 }
 
