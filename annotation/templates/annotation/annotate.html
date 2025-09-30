@@ -155,16 +155,15 @@
               <!-- ======= On the Right =======-->
               <div class="info-col">
                 <!-- ======= Annotation Info Right top =======-->
-                <!-- ======= Classes and Object panel on the right bottom =======-->
-                <h2 class="panel-title align-items-center">Annotation Coordinates</h2>
                 <div class="side-panel">
                   <section id="coord-panel" class="panel-box">
+                    <h2 class="panel-title d-flex align-items-center justify-content-between">Annotation Coordinates</h2>
                     <div id="shapes" class="coords-list">
                     </div>
-                    <button id="delete-shape" class = "btn btn-danger"><i class="bi bi-trash3"></i></button>
                   </section>
+                  <!-- ======= Classes and Object panel on the right bottom =======-->
                   <section id="counts-panel" class="panel-box">
-                    <h2 class="panel-title align-items-center">Classes and Objects</h2>
+                    <h2 class="panel-title d-flex align-items-center justify-content-between">Classes and Objects</h2>
                     <div class="counts-tabs">
                       <button class="c-tab active" data-for="c-img" type="button">This image</button>
                       <button class="c-tab" data-for="c-all" type="button">All images</button>
@@ -195,7 +194,6 @@
             <div class="dock-meta">
               <span id="dock-count">0</span>
             </div>
-            {% comment %} <div id="dock-grip" class="dock-grip" title="Drag to resize" aria-hidden="true"></div> {% endcomment %}
           </div>
           <div class="dock-body">
             <!-- Horizontal rail (virtualized & lazy) -->

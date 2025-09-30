@@ -5,7 +5,7 @@ const ctx = canvas.getContext('2d');
 const MIN_SCALE = 0.25, MAX_SCALE = 6, SCALE_STEP = 1.25;
 const handleSize = 8;
 const padding = 5;
-const minFontSize = 8;
+const minFontSize = 10;
 const maxFontSize = 20;
 
 let startX = 0;
@@ -396,7 +396,7 @@ canvas.addEventListener('mousemove', (e) => {
     document.querySelectorAll('#shapes .shape-item').forEach(item => {
         const idx = parseInt(item.dataset.index, 10);
         item.classList.toggle('selected', idx === selectedShapeIndex);
-        // let CSS :hover handle hover visuals in the list (see CSS below)
+        // let CSS :hover handle hover visuals in the list 
     });
     }
 });
@@ -498,25 +498,23 @@ canvas.addEventListener('click', async (e) => {
     } else {
         drawAll(hoverIndex);
         updateShapeList(); 
-        saveHistoryState();
-        await ensureSaved();
     }
 });
 
-// Add a visible “Delete” button to the annotation coordinates list
-const delShapeBtn = document.getElementById('delete-shape');
-if (delShapeBtn) delShapeBtn.addEventListener('click', async () => {
-    if (selectedShapeIndex === -1) return;
-    shapes.splice(selectedShapeIndex, 1);
-    selectedShapeIndex = -1;
-    isResizing = false;
-    isMoving = false;
-    resizeHandle = '';
-    drawAll();
-    updateShapeList();
-    saveHistoryState();
-    await ensureSaved();
-});
+// // Add a visible “Delete” button to the annotation coordinates list
+// const delShapeBtn = document.getElementById('delete-shape');
+// if (delShapeBtn) delShapeBtn.addEventListener('click', async () => {
+//     if (selectedShapeIndex === -1) return;
+//     shapes.splice(selectedShapeIndex, 1);
+//     selectedShapeIndex = -1;
+//     isResizing = false;
+//     isMoving = false;
+//     resizeHandle = '';
+//     drawAll();
+//     updateShapeList();
+//     saveHistoryState();
+//     await ensureSaved();
+// });
 
 // Delete selected box with delete/backspace with keyboard support
 document.addEventListener('keydown', async(e) => {
@@ -547,12 +545,23 @@ function drawAll(hover = -1) {
         const desiredFontSize = drawH * 0.2;
         const dynamicFontSize = Math.max(minFontSize, Math.min(desiredFontSize, maxFontSize));
         ctx.font = `${dynamicFontSize}px Arial`;
-        const textWidth = ctx.measureText(shape.label).width;
+        const textWidth = ctx.measureText(shape.label);
+        const ascent  = textWidth.actualBoundingBoxAscent  ?? dynamicFontSize * 0.8;
+        const descent = textWidth.actualBoundingBoxDecent ?? dynamicFontSize * 0.2; 
+
+        const bgW = Math.ceil(textWidth.width) + padding * 2;
+        const bgH = Math.ceil(ascent + descent) + padding * 2;
+
+        const baseY = drawY - padding;
+        const bgX = drawX - 1;
+        const bgY = baseY - ascent - padding;
 
         if (index === selectedShapeIndex) {
+            ctx.fillStyle = '#FFFF00';
+            ctx.fillRect(bgX, bgY, bgW, bgH);
+
             ctx.strokeStyle = '#FFFF00'; 
-            ctx.lineWidth = 4;
-            
+
             // --- DRAW RESIZE HANDLES ---
             ctx.fillStyle = '#FFFF00';
             const halfHandle = handleSize / 2;
@@ -572,7 +581,6 @@ function drawAll(hover = -1) {
             ctx.fill();
 
             ctx.fillStyle = '#fff';
-            ctx.font = `bold ${dynamicFontSize}px Arial`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText('×', buttonX, buttonY); 
@@ -580,11 +588,11 @@ function drawAll(hover = -1) {
         } else {
             // default outline
             ctx.strokeStyle = shape.color || '#000';
-            ctx.lineWidth   = 3;
 
             // Hover outline (*)
             if (index === hover){
-                ctx.save(); //Save the entire canvas state temporarily with in-built 
+                //Save the entire canvas state temporarily with in-built 
+                ctx.save(); 
                 ctx.strokeStyle = '#FFFF00';
                 ctx.lineWidth = 6;
                 ctx.setLineDash([12, 6])
@@ -598,13 +606,13 @@ function drawAll(hover = -1) {
 
         // Bounding box label background and text
         ctx.fillStyle = shape.color || '#000';
-        ctx.lineWidth = 3;
-        ctx.fillRect(drawX - 1, drawY - (dynamicFontSize + padding), textWidth * dynamicFontSize / 5 , dynamicFontSize + padding);
+        ctx.fillRect(bgX, bgY, bgW, bgH);
 
+        ctx.lineWidth = 3;
         ctx.textAlign = 'start';
         ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = '#fff';
-        ctx.fillText(shape.label, drawX + padding, drawY - padding );
+        ctx.fillText(shape.label, drawX + padding, baseY);
     });
 }
 
@@ -623,6 +631,12 @@ function updateShapeList() {
         summary.className = 'shape-header';
         summary.textContent = `Box ${index + 1}: ${shape.label}`;
 
+        const rowDel = document.createElement('button');
+        rowDel.type = 'button';
+        rowDel.className = 'shape-del btn-danger';
+        rowDel.title = 'Delete this box';
+        rowDel.innerHTML = '<i class="bi bi-trash3"></i>';
+
         // Add event listeners directly to the clickable header
         summary.addEventListener('mouseenter', () => {
             hoverIndex = index;
@@ -639,6 +653,21 @@ function updateShapeList() {
             drawAll(hoverIndex);
         });
 
+        rowDel.addEventListener('click', async (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+
+        // delete this specific row's shape
+        shapes.splice(index, 1);
+        if (selectedShapeIndex === index) selectedShapeIndex = -1;
+        else if (selectedShapeIndex > index) selectedShapeIndex -= 1;
+
+        drawAll();
+        updateShapeList();
+        saveHistoryState();
+        await ensureSaved();
+        });
+
         const coords = document.createElement('div');
         coords.className = 'shape-coords';
         coords.textContent = `(${(shape.x).toFixed(1)}, ${(shape.y).toFixed(1)}, ${(shape.w).toFixed(1)}, ${(shape.h).toFixed(1)})`;
@@ -646,6 +675,7 @@ function updateShapeList() {
         details.appendChild(summary);
         details.appendChild(coords);
         list.appendChild(details);
+        summary.appendChild(rowDel);
     });
 }
 
@@ -656,6 +686,9 @@ function saveHistoryState() {
     }
     // Create a deep copy of the shapes array
     const shapeArr = JSON.parse(JSON.stringify(shapes));
+    // Prevent duplicates (prevent push history on clicks that don’t change any shapes)
+    const last = historyIndex >= 0 ? JSON.stringify(historyState[historyIndex]) : null;
+    if (JSON.stringify(shapes) === last) return;
     historyState.push(shapeArr);
     historyIndex++;
 }
@@ -1218,12 +1251,11 @@ window.deleteImageFromSession = deleteImageFromSession;
 
     const rail = document.getElementById('thumb-rail');
     const toggleBtn = document.getElementById('dock-toggle');
-    const grip = document.getElementById('dock-grip');
     const countEl = document.getElementById('dock-count');
 
     // ---- load persisted height/collapse ----
     const h = +localStorage.getItem('dock.h');
-    if (h && h >= 20 && h <= 120) dock.style.setProperty('--dock-h', `${h}px`);
+    if (h && h >= 20 && h <= 100) dock.style.setProperty('--dock-h', `${h}px`);
     const collapsed = localStorage.getItem('dock.collapsed') === '1';
     dock.dataset.collapsed = String(collapsed);
     toggleBtn.setAttribute('aria-expanded', (!collapsed).toString());
@@ -1235,28 +1267,6 @@ window.deleteImageFromSession = deleteImageFromSession;
         localStorage.setItem('dock.collapsed', newState === 'true' ? '1' : '0');
         toggleBtn.setAttribute('aria-expanded', (newState !== 'true').toString());
     });
-
-    // ---- resize (drag grip) ---- (remove resize)
-    // let resizing = false, startY = 0, startH = 0;
-    // grip.addEventListener('mousedown', (e) => {
-    //     resizing = true; startY = e.clientY;
-    //     startH = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h')) || 120;
-    //     document.body.style.userSelect = 'none';
-    // });
-    // window.addEventListener('mousemove', (e) => {
-    //     if (!resizing) return;
-    //     const dy = startY - e.clientY;
-    //     // From collapse height to full height with some extend
-    //     const next = Math.max(30, Math.min(120, startH + dy)); 
-    //     dock.style.setProperty('--dock-h', `${next}px`);
-    // });
-    // window.addEventListener('mouseup', () => {
-    //     if (!resizing) return;
-    //     resizing = false;
-    //     const h = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h'));
-    //     localStorage.setItem('dock.h', String(Math.round(h)));
-    //     document.body.style.userSelect = '';
-    // });
 
     // ---- Jump to an image by index in the current batch ----
     window.gotoIndex = async function gotoIndex(idx) {
@@ -1372,63 +1382,6 @@ window.deleteImageFromSession = deleteImageFromSession;
 
     // smooth drag/scroll for mouse users
     let dragging = false, startX = 0, startLeft = 0,  dragFrom = 0, dragOffset = 0, threshold = 50;
-    function onPointerDownPull(e) {
-        dragging = true;
-        dragFrom = getPos(e);
-        startX = dragFrom;
-        dragOffset = 0;
-        track.style.cursor = 'grabbing';
-    }
-
-    function onPointerMovePull(e) {
-        if (!dragging) return;
-        let x = getPos(e);
-        dragOffset = (x - dragFrom) / 210; // 210px thumbs spacing
-        offset = Math.max(-2, Math.min(2, -dragOffset));
-        update(offset);
-    }
-
-    function onPointerUpPull(e) {
-        if (!dragging) return;
-        let x = getPos(e);
-        dragOffset = (x - dragFrom) / 210;
-        offset = -dragOffset;
-        if (dragOffset > 0.32) goTo(current - 1);
-        else if (dragOffset < -0.32) goTo(current + 1);
-        else goTo(current);
-        offset = 0;
-        update();
-        dragging = false;
-        track.style.cursor = '';
-    }
-
-    // --- Basic Swipe Handlers ---
-    function onPointerDownSwipe(e) {
-        dragging = true;
-        startX = getPos(e);
-        track.style.cursor = 'grab';
-    }
-
-    function onPointerMoveSwipe(e) {
-        if (!dragging) return;
-        // No real-time transform for basic swipe
-    }
-
-    function onPointerUpSwipe(e) {
-        if (!dragging) return;
-        let x = getPos(e);
-        let diff = x - startX;
-        if (diff > threshold) goTo(current - 1);
-        else if (diff < -threshold) goTo(current + 1);
-        dragging = false;
-        track.style.cursor = 'grab';
-    }
-
-    // --- Utility to Get Position ---
-    function getPos(e) {
-        return e.touches ? e.touches[0].clientX : e.clientX;
-    }
-
 
     rail.addEventListener('mousedown', (e) => { dragging = true; startX = e.clientX; startLeft = rail.scrollLeft; rail.style.cursor = 'grabbing'; });
     window.addEventListener('mousemove', (e) => { if (dragging) rail.scrollLeft = startLeft - (e.clientX - startX); });
