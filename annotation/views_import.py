@@ -13,6 +13,14 @@ from rest_framework import status, parsers
 from django.utils.text import get_valid_filename
 from PIL import Image
 
+import logging, time, traceback, json, zipfile
+from pathlib import Path
+from django.conf import settings
+import re
+
+logger = logging.getLogger(__name__)
+
+
 
 from .models import * 
 
@@ -25,6 +33,11 @@ ALLOWED_LABEL_EXTS = {".txt"}  # YOLO
 ALLOWED_JSON_EXTS  = {".json"} # COCO
 
 # ---------- helpers ----------
+def _norm_name(name: str) -> str:
+    return Path(name).name.lower()
+
+def _norm_stem(name: str) -> str:
+    return Path(name).stem.lower()
 def get_session_id(request):
     if not request.session.session_key:
         request.session.create()
@@ -67,19 +80,19 @@ def _classes_from_txt(zf: zipfile.ZipFile) -> dict[int, str]:
     return {}
 
 def _session_image_index(sid: str) -> dict[str, UploadedImage]:
-    """
-    Build mapping using both stem and basename (without path)→ UploadedImage.
-    Example:
-      '0001' -> ui
-      '0001.jpg' -> ui
-    """
     idx = {}
     qs = UploadedImage.objects.filter(session_id=sid)
     for ui in qs:
-        name = Path(ui.image.name).name  # e.g., '0001.jpg'
-        stem = Path(name).stem           # e.g., '0001'
+        base = Path(ui.image.name).name.lower()  # e.g., 'xxx.rf.hash.jpg'
+        stem = Path(base).stem.lower()
+        idx[base] = ui
         idx[stem] = ui
-        idx[name] = ui
+        for ex in (".jpg", ".jpeg", ".png"):
+            idx[f"{stem}{ex}"] = ui
+        # NEW: index by rf-hash if present
+        h = _rf_hash(base)
+        if h:
+            idx[f"rf:{h}"] = ui
     return idx
 
 def _image_size(ui: UploadedImage) -> tuple[int,int]:
@@ -87,55 +100,113 @@ def _image_size(ui: UploadedImage) -> tuple[int,int]:
     with default_storage.open(ui.image.name, "rb") as fh:
         with Image.open(fh) as im:
             return im.size
+        
+def _create_import_box(ui: UploadedImage, x: float, y: float, w: float, h: float, label) -> bool:
+    """Validate + clamp bbox to image bounds, then save."""
+    W, H = _image_size(ui)
+    if w <= 0 or h <= 0:
+        return False
+    # clamp to image bounds
+    if x < 0:
+        w += x
+        x = 0
+    if y < 0:
+        h += y
+        y = 0
+    if x + w > W:
+        w = W - x
+    if y + h > H:
+        h = H - y
+    if w <= 0 or h <= 0:
+        return False
+
+    Annotation.objects.create(
+        image=ui, x=float(x), y=float(y), width=float(w), height=float(h),
+        label=str(label), source="import",
+    )
+    return True
+
+
+def _rf_hash(name: str) -> str | None:
+    """
+    Extracts the Roboflow-like suffix hash from names:
+    e.g. 'foo_jpg.rf.abcdef123.jpg' -> 'abcdef123'
+    Works on full names or stems.
+    """
+    m = re.search(r"\.rf\.([0-9a-fA-F]+)", name.lower())
+    return m.group(1) if m else None
+
+def _normalize_label_stem(stem: str) -> str:
+    """
+    Light normalization for YOLO label stems:
+    - lowercase
+    - strip trailing image extension tokens embedded in the stem (e.g., '_jpg', '_png', '_jpeg')
+    - unify '-' and '_' (optional)
+    """
+    s = stem.lower()
+    # remove embedded format tokens before .rf. if present
+    s = re.sub(r"_(jpg|jpeg|png)(?=\.rf\.)", "", s)
+    # optional: treat '-' and '_' as equivalent
+    # s = s.replace("-", "_")
+    return s
 
 # ---------- YOLO parser ----------
 
-def _parse_yolo_and_save(zf: zipfile.ZipFile, sid: str, overwrite: bool) -> tuple[int, int]:
+def _parse_yolo_and_save(zf: zipfile.ZipFile, sid: str, overwrite: bool) -> tuple[int, int, dict]:
     """
     Accepts either:
       - Full YOLO dataset (images/ + labels/)
-      - Labels-only zip (just labels/ and maybe classes.txt)
+      - Labels-only zip (labels/ and maybe classes.txt)
     Will attach to existing session images if images are not in the zip.
+    Returns: (created_images, created_boxes, diag)
+      diag = {"matched_labels": int, "unmatched_labels": int, "invalid_rows": int}
     """
     filelist = list(_safe_members(zf))
     created_images = 0
     created_boxes = 0
+    invalid_rows = 0
+    unmatched = 0
+    matched = 0
 
-    # 0) Index any already-uploaded images in this session
     stem_to_imgobj: dict[str, UploadedImage] = _session_image_index(sid)
 
-    # 1) Save images found in the zip (if any)
+    # (1) Save any images present in zip
     for name in filelist:
         if not _is_image(name):
             continue
-        src = name
-        dst_rel = f"images/{sid}/{Path(name).name}"  # per-session folder
-        default_storage.save(dst_rel, ContentFile(zf.read(src)))
+        dst_rel = f"images/{sid}/{Path(name).name}"
+        default_storage.save(dst_rel, ContentFile(zf.read(name)))
         ui = UploadedImage.objects.create(image=dst_rel, session_id=sid)
-        # update/override mapping (zip images take precedence for the same stem)
-        stem_to_imgobj[Path(name).stem] = ui
-        stem_to_imgobj[Path(name).name] = ui
+        # refresh index entries for this stem/basename
+        stem = _norm_stem(name)
+        base = _norm_name(name)
+        stem_to_imgobj[stem] = ui
+        stem_to_imgobj[base] = ui
+        for ex in (".jpg", ".jpeg", ".png"):
+            stem_to_imgobj[f"{stem}{ex}"] = ui
         created_images += 1
 
-    # 2) Load classes
+    # (2) Classes map
     class_map = _classes_from_txt(zf)  # id -> label
 
-    # 3) Parse labels (works whether or not images were in this zip)
+    # (3) Labels
     for name in filelist:
         low = name.lower()
         if not low.endswith(".txt") or low.endswith("classes.txt"):
             continue
 
-        stem = Path(name).stem
-        img_obj = stem_to_imgobj.get(stem) or stem_to_imgobj.get(f"{stem}.jpg") or stem_to_imgobj.get(f"{stem}.png")
+        stem = Path(name).stem.lower()
+        img_obj = (stem_to_imgobj.get(stem) or
+                   stem_to_imgobj.get(f"{stem}.jpg") or
+                   stem_to_imgobj.get(f"{stem}.jpeg") or
+                   stem_to_imgobj.get(f"{stem}.png"))
         if not img_obj:
-            # label with no matching image in this session (and not in zip) → skip
+            unmatched += 1
             continue
 
         if overwrite:
             Annotation.objects.filter(image=img_obj, source__in=["import", "auto"]).delete()
 
-        # read actual stored image size (don’t rely on .width/.height fields)
         img_w, img_h = _image_size(img_obj)
 
         for ln in _read_text(zf, name).splitlines():
@@ -144,7 +215,9 @@ def _parse_yolo_and_save(zf: zipfile.ZipFile, sid: str, overwrite: bool) -> tupl
                 continue
             parts = ln.split()
             if len(parts) < 5:
+                invalid_rows += 1
                 continue
+
             cls_id = int(float(parts[0]))
             x_c = float(parts[1]); y_c = float(parts[2])
             w_n = float(parts[3]); h_n = float(parts[4])
@@ -155,89 +228,100 @@ def _parse_yolo_and_save(zf: zipfile.ZipFile, sid: str, overwrite: bool) -> tupl
             y = (y_c * img_h) - (h / 2.0)
 
             label = class_map.get(cls_id, str(cls_id))
-            Annotation.objects.create(
-                image=img_obj,
-                x=x, y=y, width=w, height=h,
-                label=label,
-                source="import",
-            )
-            created_boxes += 1
 
-    return created_images, created_boxes
+            if _create_import_box(img_obj, x, y, w, h, label):
+                created_boxes += 1
+            else:
+                invalid_rows += 1
+        matched += 1
 
-# ---------- COCO parser ----------
+    diag = {"matched_labels": matched, "unmatched_labels": unmatched, "invalid_rows": invalid_rows}
+    return created_images, created_boxes, diag
 
-def _parse_coco_and_save(zf: zipfile.ZipFile, sid: str, overwrite: bool) -> tuple[int, int]:
+
+def _parse_coco_and_save(zf: zipfile.ZipFile, sid: str, overwrite: bool) -> tuple[int, int, dict]:
     """
     Accepts either:
       - COCO images + annotations.json
       - annotations.json only (attach to existing session images by basename)
+    Returns: (created_images, created_boxes, diag)
+      diag = {"matched_labels": int, "unmatched_labels": int, "invalid_rows": int}
     """
     # find annotations.json
     anno_name = None
     for n in _safe_members(zf):
         if n.lower().endswith(".json") and "annotation" in n.lower():
-            anno_name = n; break
+            anno_name = n
+            break
     if not anno_name:
         raise ValueError("COCO annotations.json not found")
 
     data = json.loads(_read_text(zf, anno_name))
-    cat_map = {int(c["id"]): c["name"] for c in data.get("categories", [])}
+    cat_map = {int(c["id"]): c.get("name", str(c["id"])) for c in data.get("categories", [])}
 
-    # 0) Index existing session images by basename
-    basename_idx = _session_image_index(sid)  # contains both stem and basename keys
-
-    # 1) Try to save images from zip if present
+    basename_idx = _session_image_index(sid)
     zipnames = set(_safe_members(zf))
+
     id_to_imgobj: dict[int, UploadedImage] = {}
     created_images = 0
     created_boxes = 0
+    invalid_rows = 0
+    unmatched = 0
+    matched_img_ids = set()
 
+    # (1) Ensure images are available (save from zip if present; otherwise match existing)
     for img in data.get("images", []):
         file_name = img.get("file_name", "")
         basename = Path(file_name).name
-
-        # If the zip actually carries the image, save it; else fall back to session image
         candidates = {file_name, f"images/{basename}", basename}
-        found = next((c for c in candidates if c in zipnames and _is_image(c)), None)
 
+        found = next((c for c in candidates if c in zipnames and _is_image(c)), None)
         if found:
             dst_rel = f"images/{sid}/{basename}"
             default_storage.save(dst_rel, ContentFile(zf.read(found)))
             ui = UploadedImage.objects.create(image=dst_rel, session_id=sid)
             created_images += 1
         else:
-            # no image in zip → try to match existing one by basename
             ui = basename_idx.get(basename)
 
         if ui:
             id_to_imgobj[int(img["id"])] = ui
 
-    # 2) Create boxes where the image exists (newly saved or pre-existing)
+    # (2) Create boxes for images we have
     seen_overwrite = set()
     for ann in data.get("annotations", []):
-        img_id = int(ann["image_id"])
+        img_id = int(ann.get("image_id", -1))
         img_obj = id_to_imgobj.get(img_id)
         if not img_obj:
+            unmatched += 1
             continue
 
         if overwrite and img_obj.id not in seen_overwrite:
             Annotation.objects.filter(image=img_obj, source__in=["import", "auto"]).delete()
             seen_overwrite.add(img_obj.id)
 
-        if "bbox" not in ann:
+        bbox = ann.get("bbox")
+        if not bbox or len(bbox) < 4:
+            invalid_rows += 1
             continue
-        x, y, w, h = ann["bbox"][:4]
-        label = cat_map.get(int(ann.get("category_id", -1)), str(ann.get("category_id")))
-        Annotation.objects.create(
-            image=img_obj,
-            x=float(x), y=float(y), width=float(w), height=float(h),
-            label=label,
-            source="import",
-        )
-        created_boxes += 1
 
-    return created_images, created_boxes
+        x, y, w, h = map(float, bbox[:4])
+        label = cat_map.get(int(ann.get("category_id", -1)), str(ann.get("category_id")))
+
+        if _create_import_box(img_obj, x, y, w, h, label):
+            created_boxes += 1
+            matched_img_ids.add(img_obj.id)
+        else:
+            invalid_rows += 1
+
+    diag = {
+        "matched_labels": len(matched_img_ids),
+        "unmatched_labels": unmatched,
+        "invalid_rows": invalid_rows,
+    }
+    return created_images, created_boxes, diag
+
+
 # ---------- API view ----------
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -353,224 +437,387 @@ class ImportDatasetZipAPIView(APIView):
         return Response({"error": "Provide either 'file' (.zip) or 'files[]' (images)."}, status=400)
     
 
-
+# ===========================================================
+#                    ANNOTATIONS IMPORT
+# ===========================================================
 @method_decorator(csrf_exempt, name="dispatch")
 class ImportAnnotationsAPIView(APIView):
-    """
-    POST /api/import-annotations/
-    Accepts:
-      A) file=<annotations.zip>         (YOLO/COCO)      
-      B) files[]=<*.txt...,classes.txt> (YOLO folder)
-      C) file=<annotations.json>        (COCO JSON)
-      D) file=<image_stem>.txt          (YOLO single file)  
-    """
-    
     parser_classes = [parsers.MultiPartParser]
 
     def post(self, request):
-        sid = get_session_id(request)
-        overwrite = request.POST.get("overwrite", "true").lower() == "true"
-        fmt = (request.POST.get("format") or "").lower()
+        t0 = time.time()
+        req_id = f"imp-{int(t0*1000)}"
+        try:
+            overwrite = request.POST.get("overwrite", "true").lower() == "true"
+            require_match = request.POST.get("require_match", "true").lower() == "true"
+            ignore_invalid = request.POST.get("ignore_invalid", "true").lower() == "true"
+            fmt = (request.POST.get("format") or "").lower()
 
-        # ---------- Helper: build session index ----------
-        stem_idx = _session_image_index(sid)  # keys: 'stem' and 'basename' -> UploadedImage
+            files_keys = list(request.FILES.keys())
+            files_counts = {k: len(request.FILES.getlist(k)) for k in files_keys}
+            post_keys = list(request.POST.keys())
+            logger.info("[%s] ImportAnnotations POST start | POST=%s | FILES=%s", req_id, post_keys, files_counts)
+            logger.debug("[%s] Flags | overwrite=%s require_match=%s ignore_invalid=%s fmt=%s",
+                         req_id, overwrite, require_match, ignore_invalid, fmt)
 
-        # ---------- CASE A/C: single file (.zip or .json or .txt) ----------
-        single = request.FILES.get("file")
-        if single:
-            lowname = single.name.lower()
+            sid = get_session_id(request)
+            stem_idx = _session_image_index(sid)
+            session_img_count = UploadedImage.objects.filter(session_id=sid).count()
+            logger.info("[%s] session images count=%s", req_id, session_img_count)
+            if stem_idx:
+                logger.debug("[%s] session index keys sample=%s", req_id, list(stem_idx.keys())[:20])
+            else:
+                logger.debug("[%s] session index is EMPTY", req_id)
 
-            # A) ZIP (YOLO/COCO) — optional, keep if you still want to support zips
-            if lowname.endswith(".zip"):
-                try:
-                    with zipfile.ZipFile(single) as zf:
-                        if not fmt:
-                            fmt = _detect_format(zf) or ""
-                        if fmt not in {"yolo", "coco"}:
-                            return Response({"error": "Unknown format in zip."}, status=400)
+            # -------- single payload: .zip / .json / .txt --------
+            single = request.FILES.get("file")
+            if single:
+                lowname = single.name.lower()
+                logger.info("[%s] Single file branch | name=%s size=%s", req_id, lowname, getattr(single, 'size', '?'))
 
-                        with transaction.atomic():
-                            if fmt == "yolo":
-                                imgs, boxes, diag = _parse_yolo_and_save(zf, sid, overwrite=overwrite, session_index=stem_idx)
-                            else:
-                                imgs, boxes, diag = _parse_coco_and_save(zf, sid, overwrite=overwrite, session_index=stem_idx)
-                except zipfile.BadZipFile:
-                    return Response({"error": "Invalid ZIP."}, status=400)
+                # ZIP (YOLO/COCO)
+                if lowname.endswith(".zip"):
+                    try:
+                        with zipfile.ZipFile(single) as zf:
+                            if not fmt:
+                                detected = _detect_format(zf) or ""
+                                logger.info("[%s] ZIP detected format='%s'", req_id, detected)
+                                fmt = detected
+                            if fmt not in {"yolo", "coco"}:
+                                return Response({"error": "Unknown format in zip."}, status=400)
+                            with transaction.atomic():
+                                if fmt == "yolo":
+                                    imgs, boxes, diag = _parse_yolo_and_save(zf, sid, overwrite=overwrite)
+                                else:
+                                    imgs, boxes, diag = _parse_coco_and_save(zf, sid, overwrite=overwrite)
+                    except zipfile.BadZipFile:
+                        logger.exception("[%s] BadZipFile while reading zip", req_id)
+                        return Response({"error": "Invalid ZIP."}, status=400)
 
-                ids = list(UploadedImage.objects.filter(session_id=sid).order_by("id").values_list("id", flat=True))
-                return Response({
-                    "status": "success", "mode": "zip", "format": fmt,
-                    "images_imported": imgs, "annotations_imported": boxes,
-                    "matched_labels": diag.get("matched_labels", 0),
-                    "unmatched_labels": diag.get("unmatched_labels", 0),
-                    "imported_ids": ids, "first_image_id": ids[0] if ids else None
-                }, status=200)
+                    updated = (Annotation.objects
+                               .filter(image__session_id=sid, source="import")
+                               .values("image_id")
+                               .annotate(count=models.Count("id"))
+                               .order_by("image_id"))
+                    updated_summary = [{"image_id": r["image_id"], "count": r["count"]} for r in updated]
+                    ids = list(UploadedImage.objects.filter(session_id=sid).order_by("id").values_list("id", flat=True))
+                    first_image_id = (updated_summary[0]["image_id"] if updated_summary else (ids[0] if ids else None))
 
-            # C) Single COCO JSON
-            if lowname.endswith(".json"):
-                # Wrap into a pseudo-zip the COCO parser can read
-                data = json.loads(single.read().decode("utf-8", errors="replace"))
+                    if require_match and diag.get("unmatched_labels", 0) > 0 and boxes == 0:
+                        return Response({"error": "No matching images for provided annotations.",
+                                         "unmatched_labels": diag.get("unmatched_labels", 0)}, status=400)
 
-                # Minimal inline COCO handler: match by basename to session images
-                cat_map = {int(c["id"]): c.get("name", str(c["id"])) for c in data.get("categories", [])}
+                    resp = {
+                        "status": "success", "mode": "zip", "format": fmt,
+                        "images_imported": imgs, "annotations_imported": boxes,
+                        "matched_labels": diag.get("matched_labels", 0),
+                        "unmatched_labels": diag.get("unmatched_labels", 0),
+                        "invalid_rows": 0 if (request.POST.get("ignore_invalid","true").lower()=="true") else diag.get("invalid_rows", 0),
+                        "updated": updated_summary,
+                        "imported_ids": ids, "first_image_id": first_image_id
+                    }
+                    if settings.DEBUG and diag.get("invalid_examples"):
+                        resp["invalid_examples"] = diag["invalid_examples"]
+                    return Response(resp, status=200)
 
-                # Build image_id -> UploadedImage based on file_name basename
-                id_to_imgobj = {}
-                created_images = 0
+                # COCO JSON
+                if lowname.endswith(".json"):
+                    data = json.loads(single.read().decode("utf-8", errors="replace"))
+                    cat_map = {int(c["id"]): c.get("name", str(c["id"])) for c in data.get("categories", [])}
+
+                    id_to_imgobj = {}
+                    created_boxes = 0
+                    matched = 0
+                    unmatched = 0
+                    invalid_rows = 0
+                    bad_examples = []
+
+                    for img in data.get("images", []):
+                        basename = Path(img.get("file_name", "")).name.lower()
+                        ui = stem_idx.get(basename)
+                        if ui:
+                            id_to_imgobj[int(img["id"])] = ui
+
+                    seen_overwrite = set()
+                    for ann in data.get("annotations", []):
+                        img_id = int(ann.get("image_id", -1))
+                        ui = id_to_imgobj.get(img_id)
+                        if not ui:
+                            unmatched += 1
+                            continue
+                        if overwrite and ui.id not in seen_overwrite:
+                            Annotation.objects.filter(image=ui, source__in=["import", "auto"]).delete()
+                            seen_overwrite.add(ui.id)
+
+                        bbox = ann.get("bbox")
+                        if not bbox or len(bbox) < 4:
+                            if not ignore_invalid:
+                                invalid_rows += 1
+                                if len(bad_examples) < 5:
+                                    bad_examples.append({"file": single.name, "line": "missing/short bbox"})
+                            continue
+
+                        x, y, w, h = map(float, bbox[:4])
+                        if w <= 0 or h <= 0:
+                            if not ignore_invalid:
+                                invalid_rows += 1
+                                if len(bad_examples) < 5:
+                                    bad_examples.append({"file": single.name, "line": f"non-positive bbox {bbox[:4]}"} )
+                            continue
+
+                        label = cat_map.get(int(ann.get("category_id", -1)), str(ann.get("category_id")))
+                        if Annotation.objects.create(image=ui, x=x, y=y, width=w, height=h, label=label, source="import"):
+                            created_boxes += 1
+                            matched += 1
+                        else:
+                            if not ignore_invalid:
+                                invalid_rows += 1
+
+                    updated = (Annotation.objects
+                               .filter(image__session_id=sid, source="import")
+                               .values("image_id")
+                               .annotate(count=models.Count("id"))
+                               .order_by("image_id"))
+                    updated_summary = [{"image_id": r["image_id"], "count": r["count"]} for r in updated]
+                    ids = list(UploadedImage.objects.filter(session_id=sid).order_by("id").values_list("id", flat=True))
+                    first_image_id = (updated_summary[0]["image_id"] if updated_summary else (ids[0] if ids else None))
+
+                    if require_match and unmatched > 0 and created_boxes == 0:
+                        return Response({"error": "No matching images for provided annotations.",
+                                         "unmatched_labels": unmatched}, status=400)
+
+                    resp = {
+                        "status": "success", "mode": "coco-json", "format": "coco",
+                        "images_imported": 0, "annotations_imported": created_boxes,
+                        "matched_labels": matched, "unmatched_labels": unmatched,
+                        "invalid_rows": invalid_rows if not ignore_invalid else 0,
+                        "updated": updated_summary,
+                        "imported_ids": ids, "first_image_id": first_image_id
+                    }
+                    if settings.DEBUG and bad_examples:
+                        resp["invalid_examples"] = bad_examples
+                    return Response(resp, status=200)
+
+                # Single YOLO TXT (one image)
+                if Path(lowname).suffix in ALLOWED_LABEL_EXTS:
+                    stem = Path(lowname).stem.lower()
+                    # rf first
+                    h = _rf_hash(lowname) or _rf_hash(stem)
+                    ui = stem_idx.get(f"rf:{h}") if h else None
+                    if not ui:
+                        s = _normalize_label_stem(stem)
+                        ui = (stem_idx.get(s) or
+                              stem_idx.get(f"{s}.jpg") or
+                              stem_idx.get(f"{s}.jpeg") or
+                              stem_idx.get(f"{s}.png"))
+                        if not ui and ("-" in s or "_" in s):
+                            alt = s.replace("-", "_")
+                            ui = (stem_idx.get(alt) or
+                                  stem_idx.get(f"{alt}.jpg") or
+                                  stem_idx.get(f"{alt}.jpeg") or
+                                  stem_idx.get(f"{alt}.png"))
+                    if not ui:
+                        return Response({"error": f"No image found in current session matching '{stem}'."}, status=400)
+
+                    if overwrite:
+                        Annotation.objects.filter(image=ui, source__in=["import","auto"]).delete()
+
+                    img_w, img_h = _image_size(ui)
+                    txt = single.read().decode("utf-8", errors="replace")
+                    created_boxes = 0
+                    invalid_rows = 0
+                    for raw in txt.splitlines():
+                        ln = raw.strip()
+                        if not ln or ln.startswith("#"):
+                            continue
+                        parts = ln.split()
+                        if len(parts) < 5:
+                            if not ignore_invalid: invalid_rows += 1
+                            continue
+                        try:
+                            cls_id = int(float(parts[0]))
+                            x_c = float(parts[1]); y_c = float(parts[2])
+                            w_n = float(parts[3]); h_n = float(parts[4])
+                        except ValueError:
+                            if not ignore_invalid: invalid_rows += 1
+                            continue
+
+                        w = w_n * img_w; h = h_n * img_h
+                        x = (x_c * img_w) - (w / 2.0)
+                        y = (y_c * img_h) - (h / 2.0)
+                        if Annotation.objects.create(image=ui, x=x, y=y, width=w, height=h, label=str(cls_id), source="import"):
+                            created_boxes += 1
+                        else:
+                            if not ignore_invalid: invalid_rows += 1
+
+                    updated = (Annotation.objects
+                               .filter(image__session_id=sid, source="import")
+                               .values("image_id")
+                               .annotate(count=models.Count("id"))
+                               .order_by("image_id"))
+                    updated_summary = [{"image_id": r["image_id"], "count": r["count"]} for r in updated]
+                    ids = list(UploadedImage.objects.filter(session_id=sid).order_by("id").values_list("id", flat=True))
+                    first_image_id = (updated_summary[0]["image_id"] if updated_summary else (ids[0] if ids else None))
+
+                    resp = {
+                        "status": "success", "mode": "yolo-single", "format": "yolo",
+                        "images_imported": 0, "annotations_imported": created_boxes,
+                        "matched_labels": created_boxes, "unmatched_labels": 0,
+                        "invalid_rows": invalid_rows if not ignore_invalid else 0,
+                        "updated": updated_summary,
+                        "imported_ids": ids, "first_image_id": first_image_id
+                    }
+                    return Response(resp, status=200)
+
+            # -------- folder of YOLO label files --------
+            files = request.FILES.getlist("files")
+            if files:
+                logger.info("[%s] YOLO folder branch | file_count=%s", req_id, len(files))
+                label_files, classes_txt = [], None
+                for f in files:
+                    low = f.name.lower()
+                    if low.endswith("classes.txt"):
+                        classes_txt = f
+                    elif Path(low).suffix in ALLOWED_LABEL_EXTS:
+                        label_files.append(f)
+                if not label_files and not classes_txt:
+                    return Response({"error": "No YOLO label files (.txt) found."}, status=400)
+
+                # sample incoming stems
+                logger.debug("[%s] incoming label stems sample=%s",
+                             req_id, [Path(f.name).stem.lower() for f in label_files[:20]])
+
+                class_map = {}
+                if classes_txt is not None:
+                    text = classes_txt.read().decode("utf-8", errors="replace")
+                    names = [ln.strip() for ln in text.splitlines() if ln.strip()]
+                    class_map = {i: c for i, c in enumerate(names)}
+                    logger.debug("[%s] classes.txt loaded | classes=%s", req_id, len(class_map))
+
                 created_boxes = 0
                 matched = 0
                 unmatched = 0
+                invalid_rows = 0
+                overwritten = set()
+                unmatched_names = []
+                bad_examples = []
+                per_file_stats = {}
 
-                # Try to match each image by basename to session
-                for img in data.get("images", []):
-                    basename = Path(img.get("file_name", "")).name
-                    ui = stem_idx.get(basename)
-                    if ui:
-                        id_to_imgobj[int(img["id"])] = ui
+                for f in label_files:
+                    original_name = f.name
+                    stem = Path(original_name).stem.lower()
 
-                seen_overwrite = set()
-                for ann in data.get("annotations", []):
-                    img_id = int(ann.get("image_id", -1))
-                    ui = id_to_imgobj.get(img_id)
+                    # rf-hash first
+                    h = _rf_hash(original_name) or _rf_hash(stem)
+                    ui = stem_idx.get(f"rf:{h}") if h else None
+                    if not ui:
+                        s = _normalize_label_stem(stem)
+                        ui = (stem_idx.get(s) or
+                              stem_idx.get(f"{s}.jpg") or
+                              stem_idx.get(f"{s}.jpeg") or
+                              stem_idx.get(f"{s}.png"))
+                        if not ui and ("-" in s or "_" in s):
+                            alt = s.replace("-", "_")
+                            ui = (stem_idx.get(alt) or
+                                  stem_idx.get(f"{alt}.jpg") or
+                                  stem_idx.get(f"{alt}.jpeg") or
+                                  stem_idx.get(f"{alt}.png"))
+
                     if not ui:
                         unmatched += 1
+                        unmatched_names.append(original_name)
                         continue
 
-                    if overwrite and ui.id not in seen_overwrite:
+                    if overwrite and ui.id not in overwritten:
                         Annotation.objects.filter(image=ui, source__in=["import","auto"]).delete()
-                        seen_overwrite.add(ui.id)
+                        overwritten.add(ui.id)
 
-                    bbox = ann.get("bbox")
-                    if not bbox or len(bbox) < 4:
-                        continue
-                    x, y, w, h = map(float, bbox[:4])
-                    label = cat_map.get(int(ann.get("category_id", -1)), str(ann.get("category_id")))
-                    Annotation.objects.create(
-                        image=ui, x=x, y=y, width=w, height=h,
-                        label=label, source="import",
-                    )
-                    created_boxes += 1
+                    img_w, img_h = _image_size(ui)
+                    stats = {"lines": 0, "empty": 0, "invalid": 0, "created": 0}
+                    text = f.read().decode("utf-8", errors="replace")
+                    for raw in text.splitlines():
+                        stats["lines"] += 1
+                        ln = raw.strip()
+                        if not ln or ln.startswith("#"):
+                            stats["empty"] += 1
+                            continue
+                        parts = ln.split()
+                        if len(parts) < 5:
+                            if not ignore_invalid:
+                                invalid_rows += 1
+                                stats["invalid"] += 1
+                                if len(bad_examples) < 5:
+                                    bad_examples.append({"file": f.name, "line": raw})
+                            continue
+                        try:
+                            cls_id = int(float(parts[0]))
+                            x_c = float(parts[1]); y_c = float(parts[2])
+                            w_n = float(parts[3]); h_n = float(parts[4])
+                        except ValueError:
+                            if not ignore_invalid:
+                                invalid_rows += 1
+                                stats["invalid"] += 1
+                                if len(bad_examples) < 5:
+                                    bad_examples.append({"file": f.name, "line": raw})
+                            continue
+
+                        w = w_n * img_w; h = h_n * img_h
+                        x = (x_c * img_w) - (w / 2.0)
+                        y = (y_c * img_h) - (h / 2.0)
+
+                        label = class_map.get(cls_id, str(cls_id))
+                        if Annotation.objects.create(image=ui, x=x, y=y, width=w, height=h, label=label, source="import"):
+                            created_boxes += 1
+                            stats["created"] += 1
+                        else:
+                            if not ignore_invalid:
+                                invalid_rows += 1
+                                stats["invalid"] += 1
+                                if len(bad_examples) < 5:
+                                    bad_examples.append({"file": f.name, "line": raw})
+                    per_file_stats[f.name] = stats
                     matched += 1
 
+                logger.info("[%s] YOLO folder done | boxes=%s matched_files=%s unmatched_files=%s invalid_rows=%s",
+                            req_id, created_boxes, matched, unmatched, invalid_rows)
+
+                updated = (Annotation.objects
+                           .filter(image__session_id=sid, source="import")
+                           .values("image_id")
+                           .annotate(count=models.Count("id"))
+                           .order_by("image_id"))
+                updated_summary = [{"image_id": r["image_id"], "count": r["count"]} for r in updated]
                 ids = list(UploadedImage.objects.filter(session_id=sid).order_by("id").values_list("id", flat=True))
-                return Response({
-                    "status": "success", "mode": "coco-json", "format": "coco",
-                    "images_imported": created_images, "annotations_imported": created_boxes,
-                    "matched_labels": matched, "unmatched_labels": unmatched,
-                    "imported_ids": ids, "first_image_id": ids[0] if ids else None
-                }, status=200)
+                first_image_id = (updated_summary[0]["image_id"] if updated_summary else (ids[0] if ids else None))
 
-            # D) NEW: Single YOLO TXT (for one image)
-            if Path(lowname).suffix in ALLOWED_LABEL_EXTS:
-                stem = Path(lowname).stem
-                ui = stem_idx.get(stem) or stem_idx.get(f"{stem}.jpg") or stem_idx.get(f"{stem}.png")
-                if not ui:
-                    return Response({"error": f"No image found in current session matching '{stem}'."}, status=400)
+                if require_match and unmatched > 0 and created_boxes == 0:
+                    return Response({"error": "No matching images for provided annotations.",
+                                     "unmatched_labels": unmatched,
+                                     "sample_unmatched": unmatched_names[:10]}, status=400)
 
-                if overwrite:
-                    Annotation.objects.filter(image=ui, source__in=["import","auto"]).delete()
-
-                img_w, img_h = _image_size(ui)
-                txt = single.read().decode("utf-8", errors="replace")
-
-                created_boxes = 0
-                for ln in txt.splitlines():
-                    ln = ln.strip()
-                    if not ln: continue
-                    parts = ln.split()
-                    if len(parts) < 5: continue
-                    cls_id = int(float(parts[0]))
-                    x_c = float(parts[1]); y_c = float(parts[2])
-                    w_n = float(parts[3]); h_n = float(parts[4])
-
-                    w = w_n * img_w; h = h_n * img_h
-                    x = (x_c * img_w) - (w / 2.0)
-                    y = (y_c * img_h) - (h / 2.0)
-
-                    Annotation.objects.create(
-                        image=ui, x=x, y=y, width=w, height=h,
-                        label=str(cls_id),  # no classes.txt here; store numeric id as string
-                        source="import",
-                    )
-                    created_boxes += 1
-
-                ids = list(UploadedImage.objects.filter(session_id=sid).order_by("id").values_list("id", flat=True))
-                return Response({
-                    "status": "success", "mode": "yolo-single", "format": "yolo",
+                resp = {
+                    "status": "success", "mode": "yolo-folder", "format": "yolo",
                     "images_imported": 0, "annotations_imported": created_boxes,
-                    "matched_labels": created_boxes, "unmatched_labels": 0,
-                    "imported_ids": ids, "first_image_id": ids[0] if ids else None
-                }, status=200)
+                    "matched_labels": matched, "unmatched_labels": unmatched,
+                    "invalid_rows": invalid_rows if not ignore_invalid else 0,
+                    "updated": updated_summary,
+                    "imported_ids": ids, "first_image_id": first_image_id
+                }
+                if settings.DEBUG:
+                    # small peek for debugging
+                    resp["per_file_stats_sample"] = list(per_file_stats.items())[:5]
+                    if bad_examples:
+                        resp["invalid_examples"] = bad_examples
+                return Response(resp, status=200)
 
-        # ---------- CASE B: YOLO labels folder (files[]=...) ----------
-        files = request.FILES.getlist("files")
-        if files:
-            label_files = []
-            classes_txt = None
-            for f in files:
-                low = f.name.lower()
-                if low.endswith("classes.txt"):
-                    classes_txt = f
-                elif Path(low).suffix in ALLOWED_LABEL_EXTS:
-                    label_files.append(f)
+            # -------- nothing recognized --------
+            return Response({"error": "Provide YOLO labels as 'files[]' (folder) or 'file=<label.txt>' (single), or COCO 'file=<annotations.json>' / 'file=<annotations.zip>'."}, status=400)
 
-            if not label_files and not classes_txt:
-                return Response({"error": "No YOLO label files (.txt) found."}, status=400)
-
-            # Build class map if classes.txt provided
-            class_map = {}
-            if classes_txt is not None:
-                text = classes_txt.read().decode("utf-8", errors="replace")
-                names = [ln.strip() for ln in text.splitlines() if ln.strip()]
-                class_map = {i: c for i, c in enumerate(names)}
-
-            created_boxes = 0
-            overwritten = set()
-            matched = 0
-            unmatched = 0
-
-            for f in label_files:
-                stem = Path(f.name).stem
-                ui = stem_idx.get(stem) or stem_idx.get(f"{stem}.jpg") or stem_idx.get(f"{stem}.png")
-                if not ui:
-                    unmatched += 1
-                    continue
-
-                if overwrite and ui.id not in overwritten:
-                    Annotation.objects.filter(image=ui, source__in=["import","auto"]).delete()
-                    overwritten.add(ui.id)
-
-                img_w, img_h = _image_size(ui)
-
-                text = f.read().decode("utf-8", errors="replace")
-                for ln in text.splitlines():
-                    ln = ln.strip()
-                    if not ln: continue
-                    parts = ln.split()
-                    if len(parts) < 5: continue
-                    cls_id = int(float(parts[0]))
-                    x_c = float(parts[1]); y_c = float(parts[2])
-                    w_n = float(parts[3]); h_n = float(parts[4])
-
-                    w = w_n * img_w; h = h_n * img_h
-                    x = (x_c * img_w) - (w / 2.0)
-                    y = (y_c * img_h) - (h / 2.0)
-
-                    label = class_map.get(cls_id, str(cls_id))
-                    Annotation.objects.create(
-                        image=ui, x=x, y=y, width=w, height=h,
-                        label=label, source="import",
-                    )
-                    created_boxes += 1
-                matched += 1  # this label file matched an image
-
-            ids = list(UploadedImage.objects.filter(session_id=sid).order_by("id").values_list("id", flat=True))
-            return Response({
-                "status": "success", "mode": "yolo-folder", "format": "yolo",
-                "images_imported": 0, "annotations_imported": created_boxes,
-                "matched_labels": matched, "unmatched_labels": unmatched,
-                "imported_ids": ids, "first_image_id": ids[0] if ids else None
-            }, status=200)
-
-        # ---------- No recognized payload ----------
-        return Response({"error": "Provide YOLO labels as 'files[]' (folder) or 'file=<label.txt>' (single), or COCO 'file=<annotations.json>'."}, status=400)
+        except Exception:
+            logger.exception("[%s] Unhandled error in import-annotations", req_id)
+            payload = {"error": "Server error while importing annotations."}
+            if settings.DEBUG:
+                payload["trace"] = traceback.format_exc(limit=2)
+            return Response(payload, status=500)
+        finally:
+            logger.info("[%s] ImportAnnotations POST finished in %.3fs", req_id, time.time() - t0)
