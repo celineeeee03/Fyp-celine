@@ -102,10 +102,14 @@
               <p class="pt-2">Select the annotation format you want to upload.</p>
 
               <div class="modal-buttons mt-3">
+                <!-- <button type="button" data-anno-choice="yolo-yaml">YOLO data.yaml</button>
+                <input id="labelsFolderInput" type="file" hidden multiple webkitdirectory directory accept=".txt,.yaml,.yml" />
+                <input id="yoloYamlInput" type="file" hidden accept=".yaml,.yml" /> -->
+
                 <button class="btn btn-outline-primary" data-anno-choice="yolo-folder">
                   YOLO (labels folder)
                 </button>
-                <input id="yoloYamlInput" type="file" hidden accept=".yaml,.yml" />
+                
                 <button class="btn btn-outline-primary" data-anno-choice="coco-json">
                   COCO (annotations.json)
                 </button>
@@ -124,6 +128,7 @@
       </div>
     </section>
   </div>
+
   <script src="{% static 'annotation/js/upload.js' %}" defer></script>
 </body>
 </html>

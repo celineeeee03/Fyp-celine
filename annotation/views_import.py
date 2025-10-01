@@ -1,5 +1,6 @@
 import json, zipfile, os
 from pathlib import Path
+import yaml
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -31,6 +32,7 @@ MAX_FILES_IN_ZIP = 200           # guard-rail; tune to your needs
 MAX_ZIP_BYTES   = 512 * 1024 * 1024  # 512 MB
 ALLOWED_LABEL_EXTS = {".txt"}  # YOLO
 ALLOWED_JSON_EXTS  = {".json"} # COCO
+ALLOWED_YAML_EXTS = {".yaml", ".yml"}
 
 # ---------- helpers ----------
 def _norm_name(name: str) -> str:
@@ -150,6 +152,48 @@ def _normalize_label_stem(stem: str) -> str:
     # s = s.replace("-", "_")
     return s
 
+
+def _classes_from_yaml_dict(d: dict) -> dict[int, str]:
+    """
+    Supports typical YOLO data.yaml formats:
+      names: ["car","bus","truck"]  OR  names: {0:"car",1:"bus"}
+    """
+    if not isinstance(d, dict):
+        return {}
+    names = d.get("names")
+    if isinstance(names, list):
+        return {i: str(n) for i, n in enumerate(names)}
+    if isinstance(names, dict):
+        out = {}
+        for k, v in names.items():
+            try:
+                out[int(k)] = str(v)
+            except Exception:
+                pass
+        return out
+    return {}
+
+def _classes_from_yaml_filelike(fobj) -> dict[int, str]:
+    try:
+        data = yaml.safe_load(fobj.read().decode("utf-8", errors="replace"))
+    except Exception:
+        return {}
+    return _classes_from_yaml_dict(data)
+
+def _classes_from_yaml_in_zip(zf: zipfile.ZipFile) -> dict[int, str]:
+    # find data.yaml or any .yaml/.yml and try to parse
+    for n in _safe_members(zf):
+        low = n.lower()
+        if low.endswith((".yaml", ".yml")):
+            try:
+                data = yaml.safe_load(_read_text(zf, n))
+                m = _classes_from_yaml_dict(data)
+                if m:
+                    return m
+            except Exception:
+                continue
+    return {}
+
 # ---------- YOLO parser ----------
 
 def _parse_yolo_and_save(zf: zipfile.ZipFile, sid: str, overwrite: bool) -> tuple[int, int, dict]:
@@ -187,7 +231,9 @@ def _parse_yolo_and_save(zf: zipfile.ZipFile, sid: str, overwrite: bool) -> tupl
         created_images += 1
 
     # (2) Classes map
-    class_map = _classes_from_txt(zf)  # id -> label
+    class_map_txt  = _classes_from_txt(zf)
+    class_map_yaml = _classes_from_yaml_in_zip(zf)
+    class_map = {**class_map_yaml, **class_map_txt}
 
     # (3) Labels
     for name in filelist:
@@ -680,6 +726,9 @@ class ImportAnnotationsAPIView(APIView):
                         classes_txt = f
                     elif Path(low).suffix in ALLOWED_LABEL_EXTS:
                         label_files.append(f)
+
+                    elif Path(low).suffix in ALLOWED_YAML_EXTS:    # data.yaml / any yaml
+                        yaml_file = f
                 if not label_files and not classes_txt:
                     return Response({"error": "No YOLO label files (.txt) found."}, status=400)
 
@@ -688,6 +737,14 @@ class ImportAnnotationsAPIView(APIView):
                              req_id, [Path(f.name).stem.lower() for f in label_files[:20]])
 
                 class_map = {}
+                # if yaml_file is not None:
+                #     try:
+                #         class_map.update(_classes_from_yaml_filelike(yaml_file))
+                #         yaml_file.seek(0)
+                #         logger.debug("[%s] data.yaml loaded | classes=%s", req_id, len(class_map))
+                #     except Exception:
+                #         logger.warning("[%s] Failed to parse data.yaml", req_id)
+                        
                 if classes_txt is not None:
                     text = classes_txt.read().decode("utf-8", errors="replace")
                     names = [ln.strip() for ln in text.splitlines() if ln.strip()]
