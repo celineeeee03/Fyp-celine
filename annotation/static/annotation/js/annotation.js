@@ -760,7 +760,7 @@ async function batchAutoAnnotate() {
         return;
     }
 
-    if (!confirm(`This will auto-annotate all ${ids.length} images in your session. Continue?`)) {
+    if (!confirm(`This will auto-annotate all ${ids.length} images and replace existing annotation in your session. Continue?`)) {
         return;
     }
 
@@ -793,10 +793,10 @@ async function batchAutoAnnotate() {
                 source: 'auto' 
             }));
 
-            await saveAnnotations(imageId, annotationsToSave);
+            await saveAnnotations(imageId, annotationsToSave, { replace: true, overwrite: true });
 
             if (String(imageId) === String(window.imageId)) {
-
+                shapes = [];
                 shapes = shapes.concat(annotationsToSave.map(box => ({
                     x: box.x, y: box.y, w: box.width, h: box.height,
                     label: box.label, color: box.color, source: box.source
@@ -1018,6 +1018,17 @@ async function gotoImage(newId, navMeta){
     }  
 }
 
+
+function toPayload(arr) {
+  return arr.map(a => ({
+    x: a.x, y: a.y,
+    width: a.width, height: a.height,
+    label: a.label,
+    color: a.color,   
+    source: a.source || "auto",
+  }));
+}
+
 // ----- Auto Annotate images one by one-----
 document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
     if (!window.imageId) {
@@ -1025,34 +1036,56 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
         return;
     }
 
+    // Confirm overwrite for the current image
+    const ok = window.confirm(
+        "This will DELETE all existing annotations on this image and replace them with auto-generated boxes. Continue?"
+    );
+    if (!ok) return;
+
     const loader = document.getElementById('loader-overlay');
+
     try {
         loader.style.display = 'flex';
 
+        
         const newAnnotations = await autoAnnotate(window.imageId);
 
-        shapes = shapes.concat(newAnnotations.map(box => ({
-            x: box.x, y: box.y, w: box.width, h: box.height,
-            label: box.label, color: box.color, source: "auto"
+        const payload = toPayload(newAnnotations.map(box => ({
+        x: box.x, y: box.y,
+        width: box.width, height: box.height,
+        label: box.label,
+        color: box.color,
+        source: "auto",
         })));
+
         
+        await saveAnnotations(window.imageId, payload, { replace: true, overwrite: true });
+
+        
+        shapes = []; // clear existing
+        shapes = shapes.concat(payload.map(b => ({
+        x: b.x, y: b.y, w: b.width, h: b.height,
+        label: b.label,
+        color: b.color,       
+        source: b.source
+        })));
+
         drawAll();
         updateShapeList();
-        saveHistoryState();
+        saveHistoryState?.();
         renderCountsCurrent();
         if (document.querySelector('#c-all.counts-pane.active')) {
-            requestAnimationFrame(renderCountsAll);
+        requestAnimationFrame(renderCountsAll);
         }
-        
-        await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas());
 
-    } catch (error) {
-        console.error("Auto annotation error:", error);
+
+    } catch (err) {
+        console.error("Auto annotation error:", err);
         alert("Failed to auto annotate.");
     } finally {
         loader.style.display = 'none';
     }
-});
+    });
 
 document.getElementById('auto-annotate-all-btn').addEventListener('click', batchAutoAnnotate);
 
@@ -1084,22 +1117,45 @@ function getHandle(mouseX, mouseY, shape) {
 }
 
 // -----Save annotations to backend----
-async function saveAnnotations(imageId, annotations) {
+async function saveAnnotations(imageId, annotations, opts = {}) {
+  const {
+    replace   = false,   // when true: backend should delete existing boxes for this image_id, then save exactly these
+    overwrite = true,    // useful if your backend enforces locks/ownership; keep if you already support it
+    extra     = null,    // place for future fields (e.g., model name, confidence thresholds)
+  } = opts;
+
+  const payload = {
+    image_id: imageId,
+    annotations: Array.isArray(annotations) ? annotations : [],
+    replace: replace ? true : false,
+    overwrite: overwrite ? true : false,
+  };
+  if (extra && typeof extra === "object") Object.assign(payload, extra);
+
   const res = await fetch("/save-annotations/", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-CSRFToken": getCookie("csrftoken"),
     },
-    body: JSON.stringify({
-      image_id: imageId,
-      annotations: Array.isArray(annotations) ? annotations : [], 
-    }),
+    credentials: "same-origin",
+    body: JSON.stringify(payload),
   });
+
+  // Better error surfacing
   if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(`Failed to save annotations for image ${imageId}: ${txt}`);
+    const ct = res.headers.get("content-type") || "";
+    let detail = "";
+    try {
+      detail = ct.includes("application/json") ? JSON.stringify(await res.json()) : await res.text();
+    } catch {}
+    throw new Error(`Failed to save annotations for image ${imageId} (${res.status}): ${detail}`);
   }
+
+  // Optional: consume JSON response for counts/ids
+  let data = null;
+  try { data = await res.json(); } catch {}
+  return data; // may be null if backend returns no body
 }
 
 // -----Export annotations after saving-----

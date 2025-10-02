@@ -41,6 +41,13 @@ const OnlyImageBtn = document.getElementById("btnOnlyImage");
 const AddAnnotationBtn = document.getElementById("btnAddAnnotation");
 const btnCloseModal = document.getElementById("btnCloseModal");
 const datasetInput = document.getElementById("datasetInput");
+const labelsFolderInput = document.getElementById("labelsFolderInput"); // YOLO folder
+const cocoJsonInput     = document.getElementById("cocoJsonInput");     // COCO JSON
+const yoloSingleTxt     = document.getElementById("yoloSingleTxt");     // single YOLO .txt
+const yoloYamlInput     = document.getElementById("yoloYamlInput");
+// New modal:
+const chooseAnnoModal   = document.getElementById("chooseAnnoFormatModal");
+const closeChooseBtn    = document.getElementById("closeChooseAnnoFormat");
 
 // state
 const activeUploads = new Map();     
@@ -299,43 +306,37 @@ dropArea.addEventListener("drop", e => {
 });
 
 // ---------- clear / cancel ----------
-function resetUploader() {
+function resetUploaderUIOnly() {
   // 1) cancel any in-flight uploads
-  for (const [, xhr] of activeUploads) {
-    try { xhr.abort(); } catch {}
-  }
+  for (const [, xhr] of activeUploads) { try { xhr.abort(); } catch {} }
   activeUploads.clear();
 
-
-  // 2) revoke all preview object URLs
-  for (const url of blobUrlById.values()) {
-    try { URL.revokeObjectURL(url); } catch {}
-  }
+  // 2) revoke previews
+  for (const url of blobUrlById.values()) { try { URL.revokeObjectURL(url); } catch {} }
   blobUrlById.clear();
 
-  // 3) wipe state used for redirect
+  // 3) wipe state
   uploadedIds.length = 0;
   lastUploadedId = null;
   localStorage.removeItem('imageSet');
 
-  // 4) clear UI + input
-  fileInput.value = "";
+  // 4) clear UI
+  try { fileInput.value = ""; } catch {}
   progressArea.innerHTML = "";
   uploadedArea.innerHTML = "";
 
   // 5) buttons
   uploadBtn.disabled = true;
-  uploadBtn.hidden = true; 
+  uploadBtn.hidden = true;
   clearBtn.hidden = true;
-
-  // 6) reload the current page 
-    window.location.reload();
 }
 
-clearBtn.addEventListener("click", (e) => {
-  e.preventDefault();
-  resetUploader();
-});
+// keep your old reset if you still want a hard reload elsewhere
+function resetUploader() {
+  resetUploaderUIOnly();
+  window.location.reload();
+}
+
 
 // ---------- Click-to-delete ----------
 function handleDeleteClick(e) {
@@ -512,4 +513,287 @@ function importDatasetZip(file) {
   xhr.send(fd);
 }
 
+// Clean-up session if click clear //
+async function cleanupSession() {
+  // prefer fetch so we can await the result; fall back to sendBeacon if needed
+  try {
+    const res = await fetch("/cleanup-session/", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": getCSRFToken(), "Content-Type": "application/json" },
+      body: "{}"
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(txt || `cleanup failed (${res.status})`);
+    }
+    return true;
+  } catch (err) {
+    console.warn("cleanup-session via fetch failed; trying sendBeacon…", err);
+    try {
+      const ok = navigator.sendBeacon?.("/cleanup-session/", new Blob([], { type: "application/json" }));
+      return !!ok; // best effort
+    } catch (_) {
+      return false;
+    }
+  }
+}
 
+
+clearBtn.addEventListener("click", async (e) => {
+  e.preventDefault();
+  if (!confirm("Delete ALL images and annotations in this session? This cannot be undone.")) return;
+
+  // prevent auto-cleanup races while we’re already cleaning
+  if (typeof window.beginInternalAction === "function") window.beginInternalAction();
+
+  // disable buttons while working
+  clearBtn.disabled = true;
+  uploadBtn.disabled = true;
+
+  const ok = await cleanupSession();
+
+  // restore internal-action flag a moment later
+  if (typeof window.endInternalActionSoon === "function") window.endInternalActionSoon();
+
+  if (!ok) {
+    alert("Failed to clear session on server. Please try again.");
+    clearBtn.disabled = false;
+    uploadBtn.disabled = uploadedIds.length === 0; // restore state
+    return;
+  }
+
+  // wipe UI and reload (optional)
+  resetUploaderUIOnly();
+  
+  // window.location.reload();
+});
+
+
+//Annotations //
+
+
+// Import API wrapper (connects to POST /import-annotations/)
+async function importAnnotationsFD(fd) {
+  if (!fd.has("overwrite"))      fd.append("overwrite", "true");
+  if (!fd.has("require_match"))  fd.append("require_match", "true");
+  if (!fd.has("ignore_invalid")) fd.append("ignore_invalid", "true");
+
+  try {
+    try { beginInternalAction(); } catch {}
+
+    const res  = await fetch("/import-annotations/", {
+      method: "POST",
+      credentials: "same-origin",
+      body: fd,
+    });
+    const data = await res.json();
+
+    if (!res.ok || data.status !== "success") {
+      const msg = data?.error || `Import failed (${res.status})`;
+      console.error("Import error:", data);
+      alert(msg);
+      return;
+    }
+
+    
+    if (data.mode === "yolo-yaml" || Array.isArray(data.classes)) {
+      // persist class names somewhere your annotator reads
+      try { localStorage.setItem("yolo_class_names", JSON.stringify(data.classes)); } catch {}
+      // optional: expose globally for immediate use
+      window.__yoloClassNames = data.classes;
+
+      alert(`Loaded ${data.classes.length} classes from data.yaml:\n` + data.classes.join(", "));
+      // Do NOT try to redirect — there are no boxes or image ids here.
+      return;
+    }
+
+    // Default path: annotation imports (COCO, YOLO .txt, ZIP, folder)
+    console.log(`Imported ${data.annotations_imported} boxes across ${data.matched_labels ?? "?"} files`);
+
+    const targetId = data.first_image_id || (data.imported_ids && data.imported_ids[0]);
+    alert(`Successfully imported annotations: ${data.annotations_imported}`);
+
+    if (targetId) {
+      setTimeout(() => { window.location.assign(`/annotate/${targetId}/`); }, 50);
+    } else {
+      // This can happen if you imported labels for images that aren’t in session.
+      alert("Import succeeded but no image id was returned.");
+    }
+  } catch (err) {
+    console.error("Import annotations error:", err);
+    alert("Import failed due to a network or server error.");
+  } finally {
+    try { endInternalActionSoon(); } catch {}
+  }
+}
+
+
+// Open the format modal when user clicks "Add Annotations"
+btnAddAnnotation.addEventListener("click", (e) => {
+  e.preventDefault();
+  // keep the post-upload modal open behind, or hide it if you prefer:
+  // postUploadModal.hidden = true;
+  chooseAnnoModal.hidden = false;
+  chooseAnnoModal.setAttribute("aria-hidden", "false");
+});
+
+// Close actions
+function closeChooseModal() {
+  chooseAnnoModal.hidden = true;
+  chooseAnnoModal.setAttribute("aria-hidden", "true");
+}
+closeChooseBtn.addEventListener("click", closeChooseModal);
+chooseAnnoModal.addEventListener("click", (e) => {
+  if (e.target === chooseAnnoModal) closeChooseModal(); // click backdrop to close
+});
+document.addEventListener("keydown", (e) => {
+  if (!chooseAnnoModal.hidden && e.key === "Escape") closeChooseModal();
+});
+
+
+/// --- Shared temp stashes so we can combine YAML + folder into one request
+let _pendingLabelFiles = null;   // Array<File>
+let _pendingYamlFile   = null;   // File
+
+function resetPickers() {
+  try { if (labelsFolderInput) labelsFolderInput.value = ""; } catch {}
+  try { if (yoloYamlInput)     yoloYamlInput.value     = ""; } catch {}
+}
+
+
+async function uploadCombinedOrSolo({ files, yaml }) {
+  const haveFolder = Array.isArray(files) && files.length > 0;
+  const fd = new FormData();
+
+  if (haveFolder) {
+    for (const f of files) fd.append("files", f, f.webkitRelativePath || f.name);
+    if (yaml instanceof File) {
+      // include data.yaml alongside the .txt files
+      fd.append("files", yaml, yaml.name);
+    }
+  } else if (yaml instanceof File) {
+    // send single YAML as a single file payload
+    fd.append("file", yaml, yaml.name);
+  } else {
+    return; // nothing to send
+  }
+
+  await importAnnotationsFD(fd);
+  if (postUploadModal) postUploadModal.hidden = true;
+  resetPickers();
+}
+
+function folderHasMapping(files) {
+  const hasClassesTxt = files.some(f => f.name.toLowerCase().endsWith("classes.txt"));
+  const hasDataYaml = files.some(f =>
+    /(^|\/)data\.ya?ml$/i.test(f.webkitRelativePath || f.name) ||
+    f.name.toLowerCase() === "data.yaml" ||
+    f.name.toLowerCase() === "data.yml"
+  );
+  return { hasClassesTxt, hasDataYaml };
+}
+
+async function maybeUploadNow() {
+  if (_pendingYamlFile && _pendingLabelFiles && _pendingLabelFiles.length) {
+    const files = _pendingLabelFiles;
+    const yaml  = _pendingYamlFile;
+    _pendingLabelFiles = null;
+    _pendingYamlFile   = null;
+    await uploadCombinedOrSolo({ files, yaml }); // YAML goes in "files"
+    return true;
+  }
+  return false;
+}
+
+// ---------- Choose-modal click (unchanged) ----------
+chooseAnnoModal.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-anno-choice]");
+  if (!btn) return;
+  const choice = btn.getAttribute("data-anno-choice");
+  closeChooseModal();
+
+  switch (choice) {
+    case "yolo-yaml":
+      yoloYamlInput?.click();
+      break;
+    case "yolo-folder":
+      labelsFolderInput?.click();
+      break;
+    case "coco-json":
+      cocoJsonInput?.click();
+      break;
+    case "yolo-single":
+      yoloSingleTxt?.click();
+      break;
+  }
+});
+
+
+if (yoloYamlInput) {
+  yoloYamlInput.addEventListener("change", async () => {
+    const yaml = yoloYamlInput.files?.[0];
+    if (!yaml) return;
+
+    _pendingYamlFile = yaml;
+
+    // If folder already chosen, upload both now
+    if (await maybeUploadNow()) return;
+
+   await uploadCombinedOrSolo({ files: null, yaml });
+
+   
+  });
+}
+
+// ---------- Labels folder ----------
+if (labelsFolderInput) {
+  labelsFolderInput.addEventListener("change", async () => {
+    const files = Array.from(labelsFolderInput.files || []);
+    if (!files.length) return;
+
+    _pendingLabelFiles = files;
+
+    // If YAML was picked earlier, upload both now
+    if (await maybeUploadNow()) return;
+
+    const { hasClassesTxt, hasDataYaml } = folderHasMapping(files);
+
+  
+    const onlyFiles = _pendingLabelFiles;
+    _pendingLabelFiles = null;
+    await uploadCombinedOrSolo({ files: onlyFiles, yaml: null });
+  });
+}
+
+// ---------- COCO single JSON (unchanged) ----------
+if (cocoJsonInput) {
+  cocoJsonInput.addEventListener("change", async () => {
+    const f = cocoJsonInput.files?.[0];
+    if (!f) return;
+    try {
+      const fd = new FormData();
+      fd.append("file", f, f.name);
+      await importAnnotationsFD(fd);
+      if (postUploadModal) postUploadModal.hidden = true;
+    } finally {
+      cocoJsonInput.value = "";
+    }
+  });
+}
+
+// ---------- YOLO single .txt (unchanged) ----------
+if (yoloSingleTxt) {
+  yoloSingleTxt.addEventListener("change", async () => {
+    const f = yoloSingleTxt.files?.[0];
+    if (!f) return;
+    try {
+      const fd = new FormData();
+      fd.append("file", f, f.name);
+      await importAnnotationsFD(fd);
+      if (postUploadModal) postUploadModal.hidden = true;
+    } finally {
+      yoloSingleTxt.value = "";
+    }
+  });
+}
