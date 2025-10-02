@@ -338,3 +338,18 @@ main {
   border-bottom: solid 2px #cbced1;
   padding-bottom: .75rem;
 }
+
+ #chooseAnnoFormatModal .modal-buttons .btn {
+    padding: 0.75rem 1.25rem;  
+    font-size: 1rem;           
+    min-width: 220px;          
+    border-radius: 0.75rem;    
+  }
+
+  
+  #chooseAnnoFormatModal .modal-buttons {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }

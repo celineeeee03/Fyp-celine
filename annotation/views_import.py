@@ -173,26 +173,27 @@ def _classes_from_yaml_dict(d: dict) -> dict[int, str]:
         return out
     return {}
 
-def _classes_from_yaml_filelike(fobj) -> dict[int, str]:
-    try:
-        data = yaml.safe_load(fobj.read().decode("utf-8", errors="replace"))
-    except Exception:
-        return {}
-    return _classes_from_yaml_dict(data)
-
-def _classes_from_yaml_in_zip(zf: zipfile.ZipFile) -> dict[int, str]:
-    # find data.yaml or any .yaml/.yml and try to parse
-    for n in _safe_members(zf):
-        low = n.lower()
-        if low.endswith((".yaml", ".yml")):
-            try:
-                data = yaml.safe_load(_read_text(zf, n))
-                m = _classes_from_yaml_dict(data)
-                if m:
-                    return m
-            except Exception:
-                continue
+def _class_map_from_session(request):
+    names = request.session.get("yolo_class_names")
+    if isinstance(names, list) and names:
+        return {i: n for i, n in enumerate(names)}
     return {}
+
+def handle_yolo_yaml(file_obj):
+    """Parse YOLO data.yaml and return class list."""
+    text = file_obj.read().decode("utf-8", errors="replace")
+    data = yaml.safe_load(text) or {}
+    names = data.get("names")
+
+    if isinstance(names, dict):
+        # handles both {0:"car", 1:"bus"} and {"0":"car", "1":"bus"}
+        keys = sorted(map(int, names.keys()))
+        names = [names[str(k)] if str(k) in names else names[k] for k in keys]
+
+    if not isinstance(names, list):
+        raise ValueError("data.yaml must define `names` as list or dict.")
+
+    return names
 
 # ---------- YOLO parser ----------
 
@@ -515,7 +516,7 @@ class ImportAnnotationsAPIView(APIView):
             else:
                 logger.debug("[%s] session index is EMPTY", req_id)
 
-            # -------- single payload: .zip / .json / .txt --------
+            # -------- single payload: .zip / .json / .yaml / .txt --------
             single = request.FILES.get("file")
             if single:
                 lowname = single.name.lower()
@@ -569,7 +570,12 @@ class ImportAnnotationsAPIView(APIView):
                 # COCO JSON
                 if lowname.endswith(".json"):
                     data = json.loads(single.read().decode("utf-8", errors="replace"))
+
+                    # COCO category map from file
                     cat_map = {int(c["id"]): c.get("name", str(c["id"])) for c in data.get("categories", [])}
+
+                    # NEW: fallback map from previously uploaded data.yaml (session)
+                    class_map = _class_map_from_session(request)  # ← ensure this helper exists
 
                     id_to_imgobj = {}
                     created_boxes = 0
@@ -611,7 +617,20 @@ class ImportAnnotationsAPIView(APIView):
                                     bad_examples.append({"file": single.name, "line": f"non-positive bbox {bbox[:4]}"} )
                             continue
 
-                        label = cat_map.get(int(ann.get("category_id", -1)), str(ann.get("category_id")))
+                        cat_id_raw = ann.get("category_id", -1)
+                        try:
+                            cat_id = int(cat_id_raw)
+                        except (TypeError, ValueError):
+                            cat_id = -1
+
+                        # Label resolution with fallbacks
+                        if cat_id in cat_map:
+                            label = cat_map[cat_id]
+                        elif cat_id in class_map:
+                            label = class_map[cat_id]
+                        else:
+                            label = str(cat_id_raw)
+
                         if Annotation.objects.create(image=ui, x=x, y=y, width=w, height=h, label=label, source="import"):
                             created_boxes += 1
                             matched += 1
@@ -644,6 +663,23 @@ class ImportAnnotationsAPIView(APIView):
                         resp["invalid_examples"] = bad_examples
                     return Response(resp, status=200)
 
+                # Single YOLO data.yaml
+                if Path(lowname).suffix in ALLOWED_YAML_EXTS:
+                    try:
+                        class_names = handle_yolo_yaml(single)
+                        request.session["yolo_class_names"] = class_names  # persist
+                        request.session.modified = True
+                        # Optional: keep it for a week
+                        # request.session.set_expiry(60*60*24*7)
+                        logger.info("[%s] data.yaml parsed | classes=%s", req_id, class_names)
+                        return Response({
+                            "status": "success", "mode": "yolo-yaml", "format": "yolo",
+                            "classes": class_names
+                        }, status=200)
+                    except Exception as e:
+                        logger.exception("[%s] Failed parsing data.yaml", req_id)
+                        return Response({"error": f"Failed to parse data.yaml: {e}"}, status=400)
+
                 # Single YOLO TXT (one image)
                 if Path(lowname).suffix in ALLOWED_LABEL_EXTS:
                     stem = Path(lowname).stem.lower()
@@ -672,6 +708,10 @@ class ImportAnnotationsAPIView(APIView):
                     txt = single.read().decode("utf-8", errors="replace")
                     created_boxes = 0
                     invalid_rows = 0
+
+                    # NEW: pick up saved class names (if any)
+                    class_map = _class_map_from_session(request)
+
                     for raw in txt.splitlines():
                         ln = raw.strip()
                         if not ln or ln.startswith("#"):
@@ -691,7 +731,11 @@ class ImportAnnotationsAPIView(APIView):
                         w = w_n * img_w; h = h_n * img_h
                         x = (x_c * img_w) - (w / 2.0)
                         y = (y_c * img_h) - (h / 2.0)
-                        if Annotation.objects.create(image=ui, x=x, y=y, width=w, height=h, label=str(cls_id), source="import"):
+
+                        # NEW: map id → name if available
+                        label = class_map.get(cls_id, str(cls_id))
+
+                        if Annotation.objects.create(image=ui, x=x, y=y, width=w, height=h, label=label, source="import"):
                             created_boxes += 1
                         else:
                             if not ignore_invalid: invalid_rows += 1
@@ -715,41 +759,53 @@ class ImportAnnotationsAPIView(APIView):
                     }
                     return Response(resp, status=200)
 
-            # -------- folder of YOLO label files --------
+            # -------- folder of YOLO label files (and optional data.yaml/classes.txt) --------
             files = request.FILES.getlist("files")
             if files:
                 logger.info("[%s] YOLO folder branch | file_count=%s", req_id, len(files))
-                label_files, classes_txt = [], None
+                label_files, classes_txt, yaml_file = [], None, None
+
                 for f in files:
                     low = f.name.lower()
                     if low.endswith("classes.txt"):
                         classes_txt = f
                     elif Path(low).suffix in ALLOWED_LABEL_EXTS:
                         label_files.append(f)
+                    elif Path(low).suffix in ALLOWED_YAML_EXTS:
+                        yaml_file = f  # data.yaml
 
-                    elif Path(low).suffix in ALLOWED_YAML_EXTS:    # data.yaml / any yaml
-                        yaml_file = f
-                if not label_files and not classes_txt:
-                    return Response({"error": "No YOLO label files (.txt) found."}, status=400)
+                if not label_files and not classes_txt and not yaml_file:
+                    return Response({"error": "No YOLO label files (.txt) or data.yaml found."}, status=400)
 
                 # sample incoming stems
                 logger.debug("[%s] incoming label stems sample=%s",
                              req_id, [Path(f.name).stem.lower() for f in label_files[:20]])
 
+                # Build class map (id -> name) from data.yaml or classes.txt (priority: yaml > classes.txt)
                 class_map = {}
-                # if yaml_file is not None:
-                #     try:
-                #         class_map.update(_classes_from_yaml_filelike(yaml_file))
-                #         yaml_file.seek(0)
-                #         logger.debug("[%s] data.yaml loaded | classes=%s", req_id, len(class_map))
-                #     except Exception:
-                #         logger.warning("[%s] Failed to parse data.yaml", req_id)
-                        
-                if classes_txt is not None:
+                if yaml_file is not None:
+                    try:
+                        names = handle_yolo_yaml(yaml_file)
+                        yaml_file.seek(0)
+                        class_map = {i: n for i, n in enumerate(names)}
+                        # persist for later rendering elsewhere
+                        request.session["yolo_class_names"] = names
+                        request.session.modified = True
+                        logger.debug("[%s] data.yaml loaded | classes=%s", req_id, len(class_map))
+                    except Exception:
+                        logger.warning("[%s] Failed to parse data.yaml in folder", req_id)
+
+                if not class_map and classes_txt is not None:
                     text = classes_txt.read().decode("utf-8", errors="replace")
                     names = [ln.strip() for ln in text.splitlines() if ln.strip()]
                     class_map = {i: c for i, c in enumerate(names)}
                     logger.debug("[%s] classes.txt loaded | classes=%s", req_id, len(class_map))
+
+                # NEW: fallback to session-stored classes if no yaml/classes.txt present
+                if not class_map:
+                    class_map = _class_map_from_session(request)
+                    if class_map:
+                        logger.debug("[%s] using session-stored classes | classes=%s", req_id, len(class_map))
 
                 created_boxes = 0
                 matched = 0
@@ -861,14 +917,13 @@ class ImportAnnotationsAPIView(APIView):
                     "imported_ids": ids, "first_image_id": first_image_id
                 }
                 if settings.DEBUG:
-                    # small peek for debugging
                     resp["per_file_stats_sample"] = list(per_file_stats.items())[:5]
                     if bad_examples:
                         resp["invalid_examples"] = bad_examples
                 return Response(resp, status=200)
 
             # -------- nothing recognized --------
-            return Response({"error": "Provide YOLO labels as 'files[]' (folder) or 'file=<label.txt>' (single), or COCO 'file=<annotations.json>' / 'file=<annotations.zip>'."}, status=400)
+            return Response({"error": "Provide YOLO labels as 'files[]' (folder) or 'file=<label.txt>' (single), or COCO 'file=<annotations.json>' / 'file=<annotations.zip>' / YOLO 'file=<data.yaml>'."}, status=400)
 
         except Exception:
             logger.exception("[%s] Unhandled error in import-annotations", req_id)

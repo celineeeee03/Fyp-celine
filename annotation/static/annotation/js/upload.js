@@ -565,14 +565,13 @@ clearBtn.addEventListener("click", async (e) => {
 
   // wipe UI and reload (optional)
   resetUploaderUIOnly();
-  // if you want a fresh state, uncomment:
+  
   // window.location.reload();
 });
 
 
-
-
 //Annotations //
+
 
 // Import API wrapper (connects to POST /import-annotations/)
 async function importAnnotationsFD(fd) {
@@ -597,19 +596,28 @@ async function importAnnotationsFD(fd) {
       return;
     }
 
+    
+    if (data.mode === "yolo-yaml" || Array.isArray(data.classes)) {
+      // persist class names somewhere your annotator reads
+      try { localStorage.setItem("yolo_class_names", JSON.stringify(data.classes)); } catch {}
+      // optional: expose globally for immediate use
+      window.__yoloClassNames = data.classes;
+
+      alert(`Loaded ${data.classes.length} classes from data.yaml:\n` + data.classes.join(", "));
+      // Do NOT try to redirect — there are no boxes or image ids here.
+      return;
+    }
+
+    // Default path: annotation imports (COCO, YOLO .txt, ZIP, folder)
     console.log(`Imported ${data.annotations_imported} boxes across ${data.matched_labels ?? "?"} files`);
 
-    // figure out target image
     const targetId = data.first_image_id || (data.imported_ids && data.imported_ids[0]);
+    alert(`Successfully imported annotations: ${data.annotations_imported}`);
 
-    
-    alert(`Successfully import Annotations: ${data.annotations_imported}`);
-
-    
-    // redirect
     if (targetId) {
       setTimeout(() => { window.location.assign(`/annotate/${targetId}/`); }, 50);
     } else {
+      // This can happen if you imported labels for images that aren’t in session.
       alert("Import succeeded but no image id was returned.");
     }
   } catch (err) {
@@ -619,7 +627,6 @@ async function importAnnotationsFD(fd) {
     try { endInternalActionSoon(); } catch {}
   }
 }
-
 
 
 // Open the format modal when user clicks "Add Annotations"
@@ -644,45 +651,6 @@ document.addEventListener("keydown", (e) => {
   if (!chooseAnnoModal.hidden && e.key === "Escape") closeChooseModal();
 });
 
-// Delegate button clicks inside the modal
-chooseAnnoModal.addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-anno-choice]");
-  if (!btn) return;
-  const choice = btn.getAttribute("data-anno-choice");
-
-  // Close the chooser and trigger the right file input
-  closeChooseModal();
-
-  switch (choice) {
-    // case "yolo-yaml": {
-    //   // 1) Click FIRST in the same user gesture
-    //   try { if (yoloYamlInput) yoloYamlInput.value = ""; } catch {}
-    //   if (yoloYamlInput) {
-    //     yoloYamlInput.click();
-    //   } else {
-    //     console.warn("#yoloYamlInput not found");
-    //   }
-    //   // 2) THEN close the modal
-    //   closeChooseModal();
-    //   break;
-    // }
-    
-    case "yolo-folder": 
-        labelsFolderInput?.click();
-      break;
-    
-    case "coco-json":
-      cocoJsonInput?.click();
-      break;
-    case "yolo-single":
-      yoloSingleTxt?.click();
-      break;
-    // case "zip-auto":
-    //   datasetInput?.click();
-    //   break;
-  }
-});
-
 
 /// --- Shared temp stashes so we can combine YAML + folder into one request
 let _pendingLabelFiles = null;   // Array<File>
@@ -693,15 +661,22 @@ function resetPickers() {
   try { if (yoloYamlInput)     yoloYamlInput.value     = ""; } catch {}
 }
 
+
 async function uploadCombinedOrSolo({ files, yaml }) {
-  // If both are present, combine into a single FormData; else send whatever is present.
+  const haveFolder = Array.isArray(files) && files.length > 0;
   const fd = new FormData();
-  if (Array.isArray(files)) {
+
+  if (haveFolder) {
     for (const f of files) fd.append("files", f, f.webkitRelativePath || f.name);
-  }
-  if (yaml instanceof File) {
-    // Backend will detect YAML in the same 'files' list
-    fd.append("files", yaml, yaml.name);
+    if (yaml instanceof File) {
+      // include data.yaml alongside the .txt files
+      fd.append("files", yaml, yaml.name);
+    }
+  } else if (yaml instanceof File) {
+    // send single YAML as a single file payload
+    fd.append("file", yaml, yaml.name);
+  } else {
+    return; // nothing to send
   }
 
   await importAnnotationsFD(fd);
@@ -720,41 +695,58 @@ function folderHasMapping(files) {
 }
 
 async function maybeUploadNow() {
-  // If we have both: send one combined request
   if (_pendingYamlFile && _pendingLabelFiles && _pendingLabelFiles.length) {
     const files = _pendingLabelFiles;
     const yaml  = _pendingYamlFile;
     _pendingLabelFiles = null;
     _pendingYamlFile   = null;
-    await uploadCombinedOrSolo({ files, yaml });
+    await uploadCombinedOrSolo({ files, yaml }); // YAML goes in "files"
     return true;
   }
   return false;
 }
 
-// ---------- Handle picking data.yaml FIRST ----------
+// ---------- Choose-modal click (unchanged) ----------
+chooseAnnoModal.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-anno-choice]");
+  if (!btn) return;
+  const choice = btn.getAttribute("data-anno-choice");
+  closeChooseModal();
+
+  switch (choice) {
+    case "yolo-yaml":
+      yoloYamlInput?.click();
+      break;
+    case "yolo-folder":
+      labelsFolderInput?.click();
+      break;
+    case "coco-json":
+      cocoJsonInput?.click();
+      break;
+    case "yolo-single":
+      yoloSingleTxt?.click();
+      break;
+  }
+});
+
+
 if (yoloYamlInput) {
   yoloYamlInput.addEventListener("change", async () => {
     const yaml = yoloYamlInput.files?.[0];
     if (!yaml) return;
 
-    // Stash YAML and try to combine if folder already chosen.
     _pendingYamlFile = yaml;
 
-    // If labels are already picked, we can upload now.
+    // If folder already chosen, upload both now
     if (await maybeUploadNow()) return;
 
-    // Otherwise, prompt user to pick the labels folder next.
-    // (Optional UX: Only prompt if nothing is pending for labels.)
-    if (!_pendingLabelFiles) {
-      // Clear then open the folder picker so change fires even if same folder is chosen
-      try { if (labelsFolderInput) labelsFolderInput.value = ""; } catch {}
-      labelsFolderInput?.click();
-    }
+   await uploadCombinedOrSolo({ files: null, yaml });
+
+   
   });
 }
 
-// ---------- Handle picking labels folder (works both old and new flows) ----------
+// ---------- Labels folder ----------
 if (labelsFolderInput) {
   labelsFolderInput.addEventListener("change", async () => {
     const files = Array.from(labelsFolderInput.files || []);
@@ -762,41 +754,19 @@ if (labelsFolderInput) {
 
     _pendingLabelFiles = files;
 
-    // If we already have YAML (picked first), upload both now.
+    // If YAML was picked earlier, upload both now
     if (await maybeUploadNow()) return;
 
-    // If YAML not picked yet, decide what to do based on folder contents.
     const { hasClassesTxt, hasDataYaml } = folderHasMapping(files);
 
-    if (hasClassesTxt || hasDataYaml) {
-      // Folder is self-contained → upload as-is
-      _pendingLabelFiles = null;
-      await uploadCombinedOrSolo({ files, yaml: null });
-      return;
-    }
-
-    // Folder lacks mapping; ask if user wants to pick a YAML NOW (still supports old flow)
-    const wantYaml = window.confirm(
-      "No classes.txt or data.yaml found in the folder.\n\n" +
-      "Pick a data.yaml (e.g., with class names car/bus/truck)?\n" +
-      "Choose ‘Cancel’ to continue with numeric class IDs."
-    );
-
-    if (!wantYaml) {
-      // Upload folder only (numeric class IDs)
-      const onlyFiles = _pendingLabelFiles;
-      _pendingLabelFiles = null;
-      await uploadCombinedOrSolo({ files: onlyFiles, yaml: null });
-      return;
-    }
-
-    // Ask for YAML now (old flow). Once picked, the YAML handler will combine & upload.
-    try { if (yoloYamlInput) yoloYamlInput.value = ""; } catch {}
-    yoloYamlInput?.click();
+  
+    const onlyFiles = _pendingLabelFiles;
+    _pendingLabelFiles = null;
+    await uploadCombinedOrSolo({ files: onlyFiles, yaml: null });
   });
 }
 
-// ---------- COCO single JSON ----------
+// ---------- COCO single JSON (unchanged) ----------
 if (cocoJsonInput) {
   cocoJsonInput.addEventListener("change", async () => {
     const f = cocoJsonInput.files?.[0];
@@ -812,7 +782,7 @@ if (cocoJsonInput) {
   });
 }
 
-// ---------- YOLO single .txt ----------
+// ---------- YOLO single .txt (unchanged) ----------
 if (yoloSingleTxt) {
   yoloSingleTxt.addEventListener("change", async () => {
     const f = yoloSingleTxt.files?.[0];
@@ -827,43 +797,3 @@ if (yoloSingleTxt) {
     }
   });
 }
-
-// yoloYamlInput.addEventListener("change", async () => {
-//   const f = yoloYamlInput.files?.[0];
-//   if (!f) return;
-
-//   let parsed;
-//   try {
-//     const text = await f.text();
-//     if (!window.jsyaml || typeof window.jsyaml.load !== "function") {
-//       alert("js-yaml not available. Make sure the script tag is loaded before upload.js.");
-//       return;
-//     }
-//     parsed = window.jsyaml.load(text);
-//   } catch (e) {
-//     console.error("YAML parse error:", e);
-//     alert("Failed to read or parse data.yaml. Please check the file format.");
-//     yoloYamlInput.value = "";
-//     return;
-//   }
-
-//   const names = normalizeNames(parsed?.names);
-//   const { ok, issues } = validateVehicleNames(names, {
-//     minCount: 1,
-//     maxCount: 200,
-//     // allowedSet: DEFAULT_VEHICLE_SET, // optional
-//   });
-
-//   if (!ok) {
-//     alert("data.yaml issues:\n\n" + issues.map(s => "• " + s).join("\n"));
-//     yoloYamlInput.value = "";
-//     return;
-//   }
-
-//   // Stash and continue your existing flow
-//   _pendingYamlFile = f;
-//   if (await maybeUploadNow()) return;
-
-//   try { if (labelsFolderInput) labelsFolderInput.value = ""; } catch {}
-//   labelsFolderInput?.click();
-// });
