@@ -1,8 +1,9 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
-<html>
   <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Annotation &mdash; AutoTate</title>
     <!-- ======= Google Font =======-->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,15 +30,44 @@
 
 
   <body>
-
-    <div id="loader-overlay">
-        <div class="loader-content">
-            <h2 id="loader-text">Working on it...</h2>
-            <div class="progress" style="width: 80%; display: none;" id="progress-container">
-                <div id="progress-bar" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
-            </div>
+    <!-- ======= Auto Annotation Loader =======-->
+    <div id="loader-overlay" style="display:none">
+      <div class="mini-loader-content">
+        <!-- From Uiverse.io by anand_4957 --> 
+        <div class="clouds">
+          <div class="cloud cloud1"></div>
+          <div class="cloud cloud2"></div>
+          <div class="cloud cloud3"></div>
+          <div class="cloud cloud4"></div>
+          <div class="cloud cloud5"></div>
         </div>
-    </div>
+
+        <div class="loader">
+          <span><span></span><span></span><span></span><span></span></span>
+          <div class="base">
+            <span></span>
+            <div class="face"></div>
+          </div>
+        </div>
+
+        <div class="longfazers">
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="loader-content bg-white">
+        <h2 id="loader-text">Working on it...</h2>
+        <div class="progress align-items-center" style="width: 100%; display: none;" id="progress-container">
+          <div id="progress-bar" class="progress-bar align-items-center" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+        </div>
+
+        <!--===== Live Preview =====-->
+        <section id="live-preview" class="panel-box bg-white shadow-none" style="width: 360px;">
+          <canvas id="lp-canvas" style="width:100%;max-width:340px;display:block;background:#111"></canvas>
+          <div id="lp-meta" class="text-muted small mt-1">Waiting…</div>
+        </section>
+      </div>
+    </div> <!-- ======= Auto Annotation Loader =======-->
 
     <!-- ======= Site Wrap =======-->
     <div class="site-wrap">
@@ -155,14 +185,15 @@
               <!-- ======= On the Right =======-->
               <div class="info-col">
                 <!-- ======= Annotation Info Right top =======-->
-                <!-- ======= Classes and Object panel on the right bottom =======-->
-                <h2 class="panel-title align-items-center">Annotation Coordinates</h2>
                 <div class="side-panel">
                   <section id="coord-panel" class="panel-box">
-                    <div id="shapes" class="coords-list"></div>
+                    <h2 class="panel-title d-flex align-items-center justify-content-between">Annotation Coordinates</h2>
+                    <div id="shapes" class="coords-list">
+                    </div>
                   </section>
+                  <!-- ======= Classes and Object panel on the right bottom =======-->
                   <section id="counts-panel" class="panel-box">
-                    <h2 class="panel-title align-items-center">Classes and Objects</h2>
+                    <h2 class="panel-title d-flex align-items-center justify-content-between">Classes and Objects</h2>
                     <div class="counts-tabs">
                       <button class="c-tab active" data-for="c-img" type="button">This image</button>
                       <button class="c-tab" data-for="c-all" type="button">All images</button>
@@ -193,11 +224,12 @@
             <div class="dock-meta">
               <span id="dock-count">0</span>
             </div>
-            <div id="dock-grip" class="dock-grip" title="Drag to resize" aria-hidden="true"></div>
           </div>
           <div class="dock-body">
             <!-- Horizontal rail (virtualized & lazy) -->
             <div id="thumb-rail" class="thumb-rail" role="listbox" tabindex="0" aria-label="Session thumbnails"></div>
+            <button id="dock-prev" class="dock-pager" aria-label="Previous page" type="button">‹</button>
+            <button id="dock-next" class="dock-pager" aria-label="Next page"     type="button">›</button>
           </div>
         </div> <!-- ======= End of Bottom Dock =======--> 
     </div> <!-- ======= End of Site Wrap =======-->

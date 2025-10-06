@@ -22,6 +22,17 @@ from django.views.decorators.csrf import csrf_exempt
 from django.http import FileResponse, Http404
 import mimetypes
 
+import io
+import os
+import zipfile
+import logging
+
+from django.http import FileResponse, HttpResponse
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+logger = logging.getLogger(__name__)
+
 CLASSES = [
     'ambulance', 'army vehicle', 'auto rickshaw', 'bicycle', 'bus', 'car', 'garbagevan',
     'human hauler', 'minibus', 'minivan', 'motorbike', 'pickup', 'policecar', 'rickshaw',
@@ -29,6 +40,9 @@ CLASSES = [
 ]
 CLASS_TO_ID = {name: i for i, name in enumerate(CLASSES)}
 
+
+
+#----------------HELPER----------------------------------#
 def get_session_id(request):
     if not request.session.session_key:
         request.session.create()
@@ -59,6 +73,24 @@ def parse_id_batch(request):
         return ids or None
     except ValueError:
         return None
+    
+def _yolo_names_yaml(names):
+    def _q(s: str) -> str:
+        s = str(s)
+        # quote if special chars; escape single quotes
+        if any(ch in s for ch in ":#-{}[],&*?|>!%@\\\"'"):
+            return "'" + s.replace("'", "''") + "'"
+        return s
+    return "nc: {nc}\nnames: [{names}]\n".format(
+        nc=len(names),
+        names=", ".join(_q(n) for n in names),
+    )
+
+def write_classes_files_to_zip(zip_file, names):
+    # classes.txt
+    zip_file.writestr("classes.txt", "\n".join(map(str, names)) + "\n")
+    # data.yaml (minimal)
+    zip_file.writestr("data.yaml", _yolo_names_yaml(list(names)))
     
 
 
@@ -282,47 +314,109 @@ class AutoAnnotateAPIView(APIView):
 #----------------EXPORT----------------------------------#
 class ExportYOLOZipAPIView(APIView):
     def get(self, request):
+        req_id = f"exp-{int(__import__('time').time() * 1000)}"
         try:
             sid = get_session_id(request)
+            logger.info("[%s] YOLO export start | sid=%s", req_id, sid)
+
             images = UploadedImage.objects.filter(session_id=sid).order_by("id")
-            if not images.exists():
+            img_count = images.count()
+            if not img_count:
+                logger.warning("[%s] No images found for session=%s", req_id, sid)
                 return Response({"error": "No images found"}, status=404)
 
+            # Did we run auto-annotate
+            has_auto = Annotation.objects.filter(image__session_id=sid, source="auto").exists()
+            source = (request.GET.get("source") or "").lower()
+
+            # --- CLASS NAME SELECTION PRIORITY ---
+            # 1) Explicit ?source=auto OR auto annotations present -> canonical CLASSES
+            # 2) Else if user uploaded data.yaml earlier -> session yolo_class_names
+            # 3) Else -> canonical CLASSES
+            session_yaml = request.session.get("yolo_class_names")
+            if source == "auto" or has_auto:
+                names = list(CLASSES)
+                class_source = "auto/canonical"
+            elif isinstance(session_yaml, list) and session_yaml:
+                names = list(session_yaml)
+                class_source = "session-data.yaml"
+            else:
+                names = list(CLASSES)
+                class_source = "default/canonical"
+
+            # Build a mapping consistent with the selected 'names'
+            name_to_id = {str(n): i for i, n in enumerate(names)}
+            logger.debug("[%s] Class source=%s | nc=%d | sample=%s",
+                         req_id, class_source, len(names), names[:10])
+
             buffer = io.BytesIO()
+            total_labels = 0
+            images_with_labels = 0
+
             with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
-                # Add classes.txt to the zip
-                classes_content = "\n".join(CLASSES) + "\n"
-                zip_file.writestr("classes.txt", classes_content)
+                # classes.txt + data.yaml (matches the chosen names)
+                write_classes_files_to_zip(zip_file, names)
+                logger.debug("[%s] Wrote classes.txt and data.yaml", req_id)
 
-                # Loop through all images
-                for image in images:
-                    annotations = image.annotations.all()
-                    img_w, img_h = image.image.width, image.image.height
+                # labels
+                for idx, image in enumerate(images, start=1):
+                    try:
+                        anns = list(image.annotations.all())
+                        img_w, img_h = image.image.width, image.image.height
+                        base = os.path.splitext(os.path.basename(image.image.name))[0]
 
-                    # get filename without extension from the stored file path
-                    base = os.path.splitext(os.path.basename(image.image.name))[0]
-                    # (optional) normalize spaces
-                    # base = re.sub(r"\s+", "_", base)
+                        lines = []
+                        for ann in anns:
+                            try:
+                                # Resolve cls_id:
+                                # - if ann.label already an int-like string, use it
+                                # - else map by name using the *selected* names list
+                                cls_id: int
+                                try:
+                                    cls_id = int(ann.label)
+                                except (TypeError, ValueError):
+                                    cls_id = name_to_id.get(str(ann.label), 0)  # safe default 0
 
-                    lines = []
-                    for ann in annotations:
-                        cls_id = get_cls_id_from_annotation(ann)
-                        x_center = (ann.x + ann.width / 2) / img_w
-                        y_center = (ann.y + ann.height / 2) / img_h
-                        w_norm = ann.width / img_w
-                        h_norm = ann.height / img_h
-                        lines.append(f"{cls_id} {x_center:.6f} {y_center:.6f} {w_norm:.6f} {h_norm:.6f}")
+                                x_c = (ann.x + ann.width / 2) / img_w
+                                y_c = (ann.y + ann.height / 2) / img_h
+                                w_n = ann.width / img_w
+                                h_n = ann.height / img_h
+                                lines.append(f"{cls_id} {x_c:.6f} {y_c:.6f} {w_n:.6f} {h_n:.6f}")
+                            except Exception:
+                                logger.exception("[%s] Failed converting annotation id=%s on image id=%s",
+                                                 req_id, getattr(ann, "id", "?"), image.id)
 
-                    label_filename = f"{base}.txt"              # << match image file name
-                    zip_file.writestr(label_filename, "\n".join(lines) + ("\n" if lines else ""))
+                        zip_file.writestr(f"{base}.txt", "\n".join(lines) + ("\n" if lines else ""))
+                        total_labels += len(lines)
+                        if lines:
+                            images_with_labels += 1
+
+                        if idx <= 5:
+                            logger.debug(
+                                "[%s] Image#%d id=%s file=%s | labels=%d",
+                                req_id, idx, image.id, base, len(lines)
+                            )
+                    except Exception:
+                        logger.exception("[%s] Failed processing image id=%s name=%s",
+                                         req_id, getattr(image, "id", "?"), getattr(image.image, "name", "?"))
 
             buffer.seek(0)
-            response = HttpResponse(buffer, content_type="application/zip")
-            response["Content-Disposition"] = 'attachment; filename="yolo_annotations.zip"'
-            return response
+            logger.info("[%s] YOLO export done | images=%d | images_with_labels=%d | total_labels=%d | bytes=%d",
+                        req_id, img_count, images_with_labels, total_labels, buffer.getbuffer().nbytes)
 
-        except Exception as e:
-            return Response({"error": str(e)}, status=500)
+            # Stream the ZIP
+            try:
+                resp = FileResponse(buffer, content_type="application/zip")
+                resp["Content-Disposition"] = 'attachment; filename="yolo_annotations.zip"'
+                return resp
+            except Exception:
+                logger.exception("[%s] FileResponse failed; falling back to HttpResponse bytes", req_id)
+                return HttpResponse(buffer.getvalue(), content_type="application/zip")
+
+        except Exception:
+            logger.exception("[%s] Export YOLO ZIP failed (outer)", req_id)
+            return Response({"error": "Failed to export YOLO ZIP"}, status=500)
+
 
 
 class ExportCOCOZipAPIView(APIView):

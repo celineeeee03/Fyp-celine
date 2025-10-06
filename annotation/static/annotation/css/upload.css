@@ -161,7 +161,7 @@ main {
   }
 
   50% {
-    transform: hue-rotate(90deg);
+    filter: hue-rotate(90deg);
   }
 
   100% {
@@ -307,18 +307,18 @@ main {
   background: #f5f5f5;
   padding: 30px 40px;
   border-radius: 20px;
-  box-shadow: -7px -7px 20px 0px #fff9,
-              -4px -4px 5px 0px #fff9,
+  box-shadow: -7px -7px 20px 0px #0002,
+              -4px -4px 5px 0px #0001,
               7px 7px 20px 0px #0002,
               4px 4px 5px 0px #0001;
   text-align: center;
-  width: 90%;
-  max-width: 400px;
+  width: 100%;
+  max-width: 405px;
 }
 
 .modal-buttons {
   display: flex;
-  justify-content: space-around;
+  justify-content: space-between;
 }
 
 #btnCloseModal {
@@ -326,13 +326,30 @@ main {
 }
 
 #btnOnlyImage,
-#btnUploadDataset {
+#btnAddAnnotation {
   background-color: #565656 !important;
   color: var(--bs-white) !important;
   cursor: pointer;
+  box-shadow: 6px 6px 6px #cbced1, -2px -2px 2px #F7FAFE !important;
 }
 
-/* .modal-buttons button[disabled] {
-  background-color: #ccc;
-  cursor: not-allowed;
-} */
+#preUploadTitle,
+#postUploadTitle{
+  border-bottom: solid 2px #cbced1;
+  padding-bottom: .75rem;
+}
+
+ #chooseAnnoFormatModal .modal-buttons .btn {
+    padding: 0.75rem 1.25rem;  
+    font-size: 1rem;           
+    min-width: 220px;          
+    border-radius: 0.75rem;    
+  }
+
+  
+  #chooseAnnoFormatModal .modal-buttons {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }

@@ -1,24 +1,37 @@
+// --- A flag for live preview only running in batch annotation ---
+window.__batchMode = false;
+
+// -----Global Vars-----
 const image = document.getElementById('image-to-annotate');
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
-
-
+const MIN_SCALE = 0.25, MAX_SCALE = 6, SCALE_STEP = 1.25;
+const handleSize = 8;
+const padding = 5;
+const minFontSize = 10;
+const maxFontSize = 20;
 
 let startX = 0;
 let startY = 0;
 let drawing = false;
 let shapes = [];
+let historyState = [];
+let historyIndex = -1;
 let undoStack = [];
 let canvasOffsetX = 0;
 let canvasOffsetY = 0;
 let imageScaleX = 1;
 let imageScaleY = 1;
-let highlightedIndex = -1;
 let panning = false;
 let panStart = { x: 0, y: 0 };
 let currentTool = 'cursor';  
 let view = { scale: 1, panX: 0, panY: 0 };
-const MIN_SCALE = 0.25, MAX_SCALE = 6, SCALE_STEP = 1.25;
+// Note: Hover is only for visual purpose; click-to-select (selectedShapeIndex) replaces hover-like-selection (highlightedIndex) 
+let hoverIndex = -1;
+let selectedShapeIndex = -1;
+let isResizing = false;
+let isMoving = false;
+let resizeHandle = ''; 
 
 
 // -----Helpers to set up tools on the sidebar-----
@@ -58,6 +71,50 @@ function applyViewport() {
     if (!target) return;
 
     target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
+}
+
+// This is for "Live Preview"
+function getPreviewUrlForImage(id) {
+    // If the finished image is the one currently displayed, reuse the on-page <img> src
+    if (String(window.imageId) === String(id) && image?.src) {
+        return image.src;
+    }
+    // Otherwise use the thumb endpoint for THAT id 
+    return `/thumb/${id}/?v=${Date.now()}`; // cache-buster keeps it fresh
+}
+
+function toPreviewBoxes(arr) {
+    if (!Array.isArray(arr)) return [];
+    // Accept both width/height (server payload) and w/h (canvas shapes)
+    return arr.map(b => ({
+        x: b.x,
+        y: b.y,
+        w: b.w != null ? b.w : b.width,
+        h: b.h != null ? b.h : b.height,
+        label: b.label
+    }));
+}
+
+// Isolate annotation fetching from live preview loader (This is for thumbnail's ID directly)
+async function fetchAnnotationsById(imageId) {
+    try {
+        // Use the ID directly, bypassing global window.imageId
+        const response = await fetch(`/get-annotations/${imageId}/`);
+        if (!response.ok) throw new Error("Failed to fetch annotation data");
+        const data = await response.json();
+        
+        // Return only the data required for the preview (image URL and boxes)
+        return {
+            imageUrl: data.image_url,
+            annotations: data.annotations || [],
+            originalWidth: data.original_width,
+            originalHeight: data.original_height
+        };
+
+    } catch (error) {
+        console.error("Error fetching preview data:", error);
+        return { annotations: [] };
+    }
 }
 
 // ----- Bounding box color setting----- (refer to views.py)
@@ -102,49 +159,57 @@ async function loadImageAndAnnotations() {
 
         const data = await response.json();
 
-        // Load the image
-        image.src = data.image_url;
-
-        // Correctly set canvas size after the image is ready
-        image.onload = () => {
-            const container = document.getElementById('stage');
+        // CRITICAL FIX: Add a promise to wait for the image to load.
+        await new Promise((resolve) => {
+            image.onload = resolve;
+            image.src = data.image_url;
             
-            // Set canvas dimensions to match the container
-            canvas.width = container.clientWidth;
-            canvas.height = container.clientHeight;
+            // Handle cached images that fire 'load' instantly
+            if (image.complete) resolve(); 
+        });
 
-            canvasOffsetX = (container.clientWidth - image.clientWidth) / 2;
-            canvasOffsetY = (container.clientHeight - image.clientHeight) / 2;
+        // Clear shapes immediately after image is confirmed loaded
+        shapes = []; 
+        
+        // The image is loaded and sized
+        const container = document.getElementById('stage');
+        
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+        
+        canvasOffsetX = (container.clientWidth - image.clientWidth) / 2;
+        canvasOffsetY = (container.clientHeight - image.clientHeight) / 2;
+        
+        if (data.original_width && data.original_height) {
+            imageScaleX = image.clientWidth / data.original_width;
+            imageScaleY = image.clientHeight / data.original_height;
+        }
 
-            if (data.original_width && data.original_height) {
-                imageScaleX = image.clientWidth / data.original_width;
-                imageScaleY = image.clientHeight / data.original_height;
-            }
+        // Add to shapes array
+        if (Array.isArray(data.annotations) && data.annotations.length > 0) {
+            shapes = data.annotations.map(box => ({
+                x: box.x, y: box.y, w: box.width, h: box.height,
+                label: box.label, 
+                color: box.color || classColors[(box.label || '').toLowerCase()] || currentColor,
+                source: box.source || 'auto'
+            }));
+            document.querySelector('.info-col').style.visibility = 'visible';
+        } else {
+            // Note: shapes was already cleared, but this keeps logic consistent
+            shapes = []; 
+        }
 
-            if (Array.isArray(data.annotations) && data.annotations.length > 0) {
-                shapes = data.annotations.map(box => ({
-                    x: box.x, 
-                    y: box.y, 
-                    w: box.width, 
-                    h: box.height,
-                    label: box.label, 
-                    color: box.color || classColors[(box.label || '').toLowerCase()] || currentColor,
-                    source: box.source || 'auto'
-                }));
-          
-                document.querySelector('.info-col').style.visibility = 'visible';
-            } else {
-                shapes = [];
-            }
+        // Finalize state
+        historyState = [];
+        historyIndex = -1;
+        saveHistoryState();
+        drawAll(); // Call draw after shapes is fully updated
+        updateShapeList();
+        renderCountsCurrent();
 
-            drawAll();
-            updateShapeList();
-            renderCountsCurrent();
-
-            if (document.querySelector('#c-all.counts-pane.active')) {
-                requestIdleCallback ? requestIdleCallback(renderCountsAll) : setTimeout(renderCountsAll, 0);
-            }
-        };
+        if (document.querySelector('#c-all.counts-pane.active')) {
+            requestIdleCallback ? requestIdleCallback(renderCountsAll) : setTimeout(renderCountsAll, 0);
+        }
 
     } catch (error) {
         console.error("Error loading image or annotations:", error);
@@ -153,7 +218,6 @@ async function loadImageAndAnnotations() {
 
 // -----Mouse Events for Manual Bounding Box Drawing and Related Features-----
 canvas.addEventListener('mousedown', (e) => {
-
     // Handle PAN (move icon)
     if (currentTool === 'pan'){
         panning = true;
@@ -164,31 +228,75 @@ canvas.addEventListener('mousedown', (e) => {
     }
 
     // Allow manual bounding box drawing by clicking on the bbox icon
-    if (currentTool !== 'bbox') return;
-    drawing = true;
+    if (currentTool === 'bbox') {
+        drawing = true;
+    
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+    
+        const canvasClickX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
+        const canvasClickY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
+    
+        // Convert to original image coordinates by dividing by the scale
+        startX = canvasClickX / imageScaleX;
+        startY = canvasClickY / imageScaleY;
+    
+        const selectedClass = document.getElementById('vehicle-class').value;
+        shapes.push({
+            x: startX, y: startY, w: 0, h: 0,
+            label: selectedClass, 
+            color: (classColors[selectedClass?.toLowerCase()] || currentColor),
+            source: "manual"
+        });
+        return;
+    }
 
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
+    // --- LOGIC for moving and resizing ---
+    if (currentTool === 'cursor') {
+        const rect = canvas.getBoundingClientRect();
+        
+        // Convert mouse coordinates to canvas coordinates
+        const mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+        const mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+        
+        // topmost to bottom
+        let hit = -1;
+        for(let i = shapes.length - 1; i >= 0; i--){
+            const s = shapes[i];
+            const x = (s.x * imageScaleX) + canvasOffsetX;
+            const y = (s.y * imageScaleY) + canvasOffsetY;
+            const w = s.w * imageScaleX;
+            const h = s.h * imageScaleY;
+            if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h){ 
+                hit = i; 
+                break; 
+            }
+        }
 
-    const canvasClickX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
-    const canvasClickY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
+        // clicked empty; clear selection
+        if (hit === -1) {
+            selectedShapeIndex = -1;
+            drawAll(hoverIndex);
+            return;
+        }
 
-    // Convert to original image coordinates by dividing by the scale
-    startX = canvasClickX / imageScaleX;
-    startY = canvasClickY / imageScaleY;
+        // select the box we click 
+        selectedShapeIndex = hit;
+        const shape = shapes[selectedShapeIndex];
 
-    // Subtract the offset to get image-relative coordinates
-    // startX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
-    // startY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
-
-    const selectedClass = document.getElementById('vehicle-class').value;
-    shapes.push({
-        x: startX, y: startY, w: 0, h: 0,
-        label: selectedClass, 
-        color: (classColors[selectedClass?.toLowerCase()] || currentColor),
-        source: "manual"
-    });
+        const handle = getHandle(mouseX, mouseY, shape);
+        if (handle) {
+            isResizing = true;
+            resizeHandle = handle;
+            return; 
+        } else {
+            isMoving = true;
+        }
+        startX = mouseX;
+        startY = mouseY;
+        drawAll(hoverIndex)
+    }
 });
 
 // Update mousemove
@@ -229,11 +337,80 @@ canvas.addEventListener('mousemove', (e) => {
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
-    const canvasMouseX = (e.clientX - rect.left) * scaleX;
-    const canvasMouseY = (e.clientY - rect.top) * scaleY;
+    const mouseX = (e.clientX - rect.left) * scaleX;
+    const mouseY = (e.clientY - rect.top) * scaleY;
 
+    // --- LOGIC FOR RESIZING ---
+    if (isResizing) {
+        const i = selectedShapeIndex;
+        if (i < 0 || !shapes[i]) { 
+            isResizing = false; 
+            resizeHandle = ''; 
+            return; 
+        }
+
+        const shape = shapes[i];
+        const imageMouseX = (mouseX - canvasOffsetX) / imageScaleX;
+        const imageMouseY = (mouseY - canvasOffsetY) / imageScaleY;
+
+        const oldX = shape.x;
+        const oldY = shape.y;
+        const oldW = shape.w;
+        const oldH = shape.h;
+
+        switch (resizeHandle) {
+            case 'bottom-right':
+                shape.w = imageMouseX - oldX;
+                shape.h = imageMouseY - oldY;
+                break;
+            case 'bottom-left':
+                shape.w = (oldX + oldW) - imageMouseX;
+                shape.h = imageMouseY - oldY;
+                shape.x = imageMouseX;
+                break;
+            case 'top-right':
+                shape.w = imageMouseX - oldX;
+                shape.h = (oldY + oldH) - imageMouseY;
+                shape.y = imageMouseY;
+                break;
+            case 'top-left':
+                shape.w = (oldX + oldW) - imageMouseX;
+                shape.h = (oldY + oldH) - imageMouseY;
+                shape.x = imageMouseX;
+                shape.y = imageMouseY;
+                break;
+        }
+        drawAll();
+        return;
+    }
+
+    // --- LOGIC FOR MOVING ---
+    if (isMoving) {
+        const i = selectedShapeIndex;
+        if (i < 0 || !shapes[i]) { 
+            isMoving = false; 
+            return; 
+        }
+
+        const shape = shapes[i];
+        const dx = (mouseX - startX) / imageScaleX;
+        const dy = (mouseY - startY) / imageScaleY;
+
+        shape.x += dx;
+        shape.y += dy;
+
+        startX = mouseX;
+        startY = mouseY;
+
+        drawAll();
+        return;
+    }
+
+    // --- LOGIC FOR HOVER DETECTION AND CURSOR CHANGE ---
     let foundIndex = -1;
-    let hoveringDelete = false;
+    let newCursor = 'default';
+    if (currentTool === 'bbox') newCursor = 'crosshair';
+    if (currentTool === 'pan') newCursor = 'grab';
 
     for (let i = shapes.length - 1; i >= 0; i--) {
         const shape = shapes[i];
@@ -242,45 +419,36 @@ canvas.addEventListener('mousemove', (e) => {
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
 
-        const buttonSize = 20;
-        const hoverPadding = buttonSize; 
-
-        if (canvasMouseX >= drawX - hoverPadding && canvasMouseX <= drawX + drawW + hoverPadding &&
-            canvasMouseY >= drawY - hoverPadding && canvasMouseY <= drawY + drawH + hoverPadding) {
+        if (mouseX >= drawX - handleSize && mouseX <= drawX + drawW + handleSize &&
+            mouseY >= drawY - handleSize && mouseY <= drawY + drawH + handleSize) {
             
             foundIndex = i;
-
-            const buttonX = drawX + drawW - (buttonSize / 2);
-            const buttonY = drawY - (buttonSize / 2);
-            const distance = Math.sqrt(Math.pow(canvasMouseX - buttonX, 2) + Math.pow(canvasMouseY - buttonY, 2));
-            if (distance <= buttonSize / 2) {
-                hoveringDelete = true;
+            
+            // Check for handle hover first
+            const handle = getHandle(mouseX, mouseY, shape);
+            if (currentTool === 'cursor') {
+                if (handle === 'top-left' || handle === 'bottom-right') newCursor = 'nwse-resize';
+                else if (handle === 'top-right' || handle === 'bottom-left') newCursor = 'nesw-resize';
+                else if (mouseX > drawX && mouseX < drawX + drawW && mouseY > drawY && mouseY < drawY + drawH) {
+                    newCursor = 'move';
+                }
             }
-
             break;
         }
     }
+    canvas.style.cursor = newCursor;
+    
+    // Update highlighting
+    if (hoverIndex !== foundIndex) {
+    hoverIndex = foundIndex;
+    drawAll(hoverIndex);
 
-    if (hoveringDelete) {
-        canvas.style.cursor = 'pointer';
-    } else {
-        canvas.style.cursor =
-            currentTool === 'bbox' ? 'crosshair' :
-            currentTool === 'pan' ? 'grab' :
-            'default';
-    }
-
-    if (highlightedIndex !== foundIndex) {
-        highlightedIndex = foundIndex;
-        drawAll();
-
-        document.querySelectorAll('#shapes .shape-item').forEach(item => {
-            if (parseInt(item.dataset.index) === highlightedIndex) {
-                item.classList.add('highlighted');
-            } else {
-                item.classList.remove('highlighted');
-            }
-        });
+    // Update list classes to reflect selection, not hover:
+    document.querySelectorAll('#shapes .shape-item').forEach(item => {
+        const idx = parseInt(item.dataset.index, 10);
+        item.classList.toggle('selected', idx === selectedShapeIndex);
+        // let CSS :hover handle hover visuals in the list 
+    });
     }
 });
 
@@ -293,15 +461,40 @@ canvas.addEventListener('mouseup', async() => {
     if (drawing) {
         drawing = false;
         updateShapeList();
+        saveHistoryState();
+        await ensureSaved();
+    }
+    
+    // --- LOGIC for finalizing move/resize ---
+    if (isResizing || isMoving) {
+        // Normalize box if width/height is negative
+        const i = selectedShapeIndex;
+        if (i >= 0 && shapes[i]){
+            const shape = shapes[i];
+            if (shape.w < 0) {
+                shape.x += shape.w;
+                shape.w = -shape.w;
+            }
+            if (shape.h < 0) {
+                shape.y += shape.h;
+                shape.h = -shape.h;
+            }
+        }
+
+        isResizing = false;
+        isMoving = false;
+        
+        updateShapeList();
         renderCountsCurrent();
-        // try { await saveAnnotations(); } catch (e) { console.warn(e); }
-        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
+        saveHistoryState();
+        await ensureSaved();
     }
 });
 
+// Click handler for direct delete the annotation box
 canvas.addEventListener('click', async (e) => {
-
-    if (highlightedIndex === -1 || drawing || panning) return;
+    // Case 1: Prevent click actions during other operations
+    if (drawing || panning || isMoving || isResizing) return;
 
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -309,31 +502,75 @@ canvas.addEventListener('click', async (e) => {
     const canvasMouseX = (e.clientX - rect.left) * scaleX;
     const canvasMouseY = (e.clientY - rect.top) * scaleY;
 
-    const shape = shapes[highlightedIndex];
-    const drawX = (shape.x * imageScaleX) + canvasOffsetX;
-    const drawY = (shape.y * imageScaleY) + canvasOffsetY;
-    const drawW = shape.w * imageScaleX;
-    
-    const buttonSize = 20;
-    const buttonX = drawX + drawW - (buttonSize / 2);
-    const buttonY = drawY - (buttonSize / 2);
+    let hit = -1;
+    for (let i = shapes.length - 1; i >= 0; i--) {
+        const shape = shapes[i];
+        const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+        const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+        const drawW = shape.w * imageScaleX;
+        const drawH = shape.h * imageScaleY;
+        if (canvasMouseX >= drawX && canvasMouseX <= drawX + drawW && canvasMouseY >= drawY && canvasMouseY <= drawY + drawH ){
+            hit = i;
+            break;
+        }
+    }
 
-    const distance = Math.sqrt((canvasMouseX - buttonX) ** 2 + (canvasMouseY - buttonY) ** 2);
+    if (hit === -1) {
+        selectedShapeIndex = -1;
+        drawAll(hoverIndex);
+        return;
+    }
 
-    if (distance <= buttonSize / 2) {
-        shapes.splice(highlightedIndex, 1);
-        
-        highlightedIndex = -1;
+    // select what we clicked
+    selectedShapeIndex = hit;
 
-        drawAll(); 
+    const s = shapes[selectedShapeIndex];
+    const x = (s.x * imageScaleX) + canvasOffsetX;
+    const y = (s.y * imageScaleY) + canvasOffsetY;
+    const w = s.w * imageScaleX;
+    const h = s.h * imageScaleY;
+    const fs = Math.max(minFontSize, Math.min(h * 0.2, maxFontSize));
+    const r  = fs / 1.5;
+    const bx = x + w - (r / 2);
+    const by = y - (r / 2);
+
+    const hitDelete = Math.hypot(canvasMouseX - bx, canvasMouseY - by) <= (r / 2);
+
+    if (hitDelete) {
+        shapes.splice(selectedShapeIndex, 1);
+        selectedShapeIndex = -1;
+        isResizing = false;
+        isMoving = false;
+        resizeHandle = '';
+        drawAll(hoverIndex);
+        updateShapeList();
+        saveHistoryState();
+        await ensureSaved();
+    } else {
+        drawAll(hoverIndex);
         updateShapeList(); 
-        // try { await saveAnnotations(); } catch (err) { console.warn(err); }
-        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
     }
 });
 
+// Delete selected box with delete/backspace with keyboard support
+document.addEventListener('keydown', async(e) => {
+    if (e.key!== 'Delete' && e.key!== 'Backspace') 
+        return;
+    if (selectedShapeIndex === -1) return;
+
+    shapes.splice(selectedShapeIndex, 1);
+    selectedShapeIndex = -1;
+    selectedShapeIndex = -1;
+
+    drawAll();
+    updateShapeList();
+    saveHistoryState();
+    await ensureSaved();
+});
+
+
 // -----Draw all bounding boxes-----
-function drawAll() {
+function drawAll(hover = -1) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     shapes.forEach((shape, index) => {
         const drawX = (shape.x * imageScaleX) + canvasOffsetX;
@@ -341,37 +578,77 @@ function drawAll() {
         const drawW = shape.w * imageScaleX;
         const drawH = shape.h * imageScaleY;
 
-        if (index === highlightedIndex) {
-            ctx.strokeStyle = '#FFFF00'; 
-            ctx.lineWidth = 4;
+        const desiredFontSize = drawH * 0.2;
+        const dynamicFontSize = Math.max(minFontSize, Math.min(desiredFontSize, maxFontSize));
+        ctx.font = `${dynamicFontSize}px Arial`;
+        const textWidth = ctx.measureText(shape.label);
+        const ascent  = textWidth.actualBoundingBoxAscent  ?? dynamicFontSize * 0.8;
+        const descent = textWidth.actualBoundingBoxDecent ?? dynamicFontSize * 0.2; 
 
-            const buttonSize = 20;
+        const bgW = Math.ceil(textWidth.width) + padding * 2;
+        const bgH = Math.ceil(ascent + descent) + padding * 2;
+
+        const baseY = drawY - padding;
+        const bgX = drawX - 1;
+        const bgY = baseY - ascent - padding;
+
+        if (index === selectedShapeIndex) {
+            ctx.fillStyle = '#FFFF00';
+            ctx.fillRect(bgX, bgY, bgW, bgH);
+
+            ctx.strokeStyle = '#FFFF00'; 
+
+            // --- DRAW RESIZE HANDLES ---
+            ctx.fillStyle = '#FFFF00';
+            const halfHandle = handleSize / 2;
+            ctx.fillRect(drawX - halfHandle, drawY - halfHandle, handleSize, handleSize);
+            ctx.fillRect(drawX + drawW - halfHandle, drawY - halfHandle, handleSize, handleSize);
+            ctx.fillRect(drawX - halfHandle, drawY + drawH - halfHandle, handleSize, handleSize);
+            ctx.fillRect(drawX + drawW - halfHandle, drawY + drawH - halfHandle, handleSize, handleSize);
+            
+            // --- DRAW DELETE BUTTON ---
+            const buttonSize = dynamicFontSize / 1.5;
             const buttonX = drawX + drawW - (buttonSize / 2);
             const buttonY = drawY - (buttonSize / 2);
 
             ctx.beginPath();
-            ctx.arc(buttonX, buttonY, buttonSize / 2, 0, 2 * Math.PI, false);
+            ctx.arc(buttonX, buttonY, buttonSize, 0, 2 * Math.PI);
             ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
             ctx.fill();
 
-            ctx.fillStyle = 'white';
-            ctx.font = "bold 14px Arial";
+            ctx.fillStyle = '#fff';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('×', buttonX, buttonY + 1); 
+            ctx.fillText('×', buttonX, buttonY); 
 
         } else {
+            // default outline
             ctx.strokeStyle = shape.color || '#000';
-            ctx.lineWidth = 2;
+
+            // Hover outline (*)
+            if (index === hover){
+                //Save the entire canvas state temporarily with in-built 
+                ctx.save(); 
+                ctx.strokeStyle = '#FFFF00';
+                ctx.lineWidth = 6;
+                ctx.setLineDash([12, 6])
+                ctx.strokeRect(drawX, drawY, drawW, drawH);
+                ctx.restore();
+            }
         }
 
+        // Bounding box outline 
         ctx.strokeRect(drawX, drawY, drawW, drawH);
 
-        ctx.fillStyle = shape.color; 
-        ctx.font = "16px Arial";
+        // Bounding box label background and text
+        ctx.fillStyle = shape.color || '#000';
+        ctx.fillRect(bgX, bgY, bgW, bgH);
+
+        ctx.lineWidth = 3;
         ctx.textAlign = 'start';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText(shape.label, drawX + 5, drawY - 5);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(shape.label, drawX + padding, baseY);
     });
 }
 
@@ -390,15 +667,41 @@ function updateShapeList() {
         summary.className = 'shape-header';
         summary.textContent = `Box ${index + 1}: ${shape.label}`;
 
+        const rowDel = document.createElement('button');
+        rowDel.type = 'button';
+        rowDel.className = 'shape-del btn-danger';
+        rowDel.title = 'Delete this box';
+        rowDel.innerHTML = '<i class="bi bi-trash3"></i>';
+
         // Add event listeners directly to the clickable header
         summary.addEventListener('mouseenter', () => {
-            highlightedIndex = index;
-            drawAll(); // Redraw canvas to highlight the box
+            hoverIndex = index;
+            drawAll(hoverIndex); // Redraw canvas to highlight the box
         });
         
         summary.addEventListener('mouseleave', () => {
-            highlightedIndex = -1;
-            drawAll(); // Redraw canvas to remove highlight
+            hoverIndex = -1;
+            drawAll(hoverIndex); // Redraw canvas to remove highlight
+        });
+
+        summary.addEventListener('click', () => {
+            selectedShapeIndex = index;
+            drawAll(hoverIndex);
+        });
+
+        rowDel.addEventListener('click', async (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+
+        // delete this specific row's shape
+        shapes.splice(index, 1);
+        if (selectedShapeIndex === index) selectedShapeIndex = -1;
+        else if (selectedShapeIndex > index) selectedShapeIndex -= 1;
+
+        drawAll();
+        updateShapeList();
+        saveHistoryState();
+        await ensureSaved();
         });
 
         const coords = document.createElement('div');
@@ -408,13 +711,28 @@ function updateShapeList() {
         details.appendChild(summary);
         details.appendChild(coords);
         list.appendChild(details);
+        summary.appendChild(rowDel);
     });
 }
 
 // -----Undo/Redo/Reset/... functionalities on the top nav bar & sidebar-----
+function saveHistoryState() {
+    if (historyIndex < historyState.length - 1) {
+        historyState = historyState.slice(0, historyIndex + 1);
+    }
+    // Create a deep copy of the shapes array
+    const shapeArr = JSON.parse(JSON.stringify(shapes));
+    // Prevent duplicates (prevent push history on clicks that don’t change any shapes)
+    const last = historyIndex >= 0 ? JSON.stringify(historyState[historyIndex]) : null;
+    if (JSON.stringify(shapes) === last) return;
+    historyState.push(shapeArr);
+    historyIndex++;
+}
+
 function undo() {
-    if (shapes.length > 0) {
-        undoStack.push(shapes.pop());
+    if (historyIndex > 0) {
+        historyIndex--;
+        shapes = JSON.parse(JSON.stringify(historyState[historyIndex]));
         drawAll();
         updateShapeList();
         renderCountsCurrent();
@@ -422,8 +740,9 @@ function undo() {
 }
 
 function redo() {
-    if (undoStack.length > 0) {
-        shapes.push(undoStack.pop());
+    if (historyIndex < historyState.length - 1) {
+        historyIndex++;
+        shapes = JSON.parse(JSON.stringify(historyState[historyIndex]));
         drawAll();
         updateShapeList();
         renderCountsCurrent();
@@ -431,10 +750,12 @@ function redo() {
 }
 
 function clear(){
-    if (shapes.length > 0 || undoStack.length > 0) {
+    if (shapes.length > 0) {
         shapes.length = 0; 
+        historyState.length = 0;
         drawAll(); 
         updateShapeList(); 
+        saveHistoryState();
         renderCountsCurrent();
     }
 }
@@ -475,7 +796,7 @@ async function batchAutoAnnotate() {
         return;
     }
 
-    if (!confirm(`This will auto-annotate all ${ids.length} images in your session. Continue?`)) {
+    if (!confirm(`This will auto-annotate all ${ids.length} images and replace existing annotation in your session. Continue?`)) {
         return;
     }
 
@@ -487,6 +808,9 @@ async function batchAutoAnnotate() {
     loader.style.display = 'flex';
     progressContainer.style.display = 'flex';
     progressBar.style.width = '0%';
+
+    window.__batchMode = true;
+    document.getElementById('live-preview')?.style.removeProperty('display'); 
 
     try {
         for (let i = 0; i < ids.length; i++) {
@@ -508,30 +832,43 @@ async function batchAutoAnnotate() {
                 source: 'auto' 
             }));
 
-            await saveAnnotations(imageId, annotationsToSave);
+            await saveAnnotations(imageId, annotationsToSave, { replace: true, overwrite: true });
 
             if (String(imageId) === String(window.imageId)) {
-
+                shapes = [];
                 shapes = shapes.concat(annotationsToSave.map(box => ({
                     x: box.x, y: box.y, w: box.width, h: box.height,
                     label: box.label, color: box.color, source: box.source
                 })));
+
                 drawAll();
                 updateShapeList();
+                updateShapeList();
                 renderCountsCurrent();
+                await ensureSaved();
 
                 // If user is looking at the ALL tab, keep totals fresh
                 if (document.querySelector('#c-all.counts-pane.active')) {
                     requestAnimationFrame(renderCountsAll);
                 }
             }
+            
+            // NEW: push one preview frame for this finished image (current or not)
+            if (typeof window.pushLivePreview === 'function') {
+                const boxes = toPreviewBoxes(annotationsToSave);
+                const imageUrl = getPreviewUrlForImage(imageId);
+                window.pushLivePreview({ imageUrl, boxes, itemId: imageId, ts: Date.now()});
+            }
         }
         loaderText.textContent = "Batch annotation complete!";
+
     } catch (error) {
         console.error("Batch annotation error:", error);
         alert("An error occurred during batch processing. Check the console for details.");
         loaderText.textContent = "An error occurred.";
     } finally {
+        window.__batchMode = false;
+
         setTimeout(() => {
             loader.style.display = 'none';
             progressContainer.style.display = 'none';
@@ -549,13 +886,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     const nextBtn = document.getElementById('next-img');
     const prevBtn = document.getElementById('prev-img');
 
-    if (undoBtn) undoBtn.addEventListener('click', undo);
-    if (redoBtn) redoBtn.addEventListener('click', redo);
+    if (undoBtn) undoBtn.addEventListener('click', async () => {
+        undo();
+        await ensureSaved();
+    });
+    if (redoBtn) redoBtn.addEventListener('click', async () => {
+        redo();
+        await ensureSaved();
+    });
     if (resetBtn) resetBtn.addEventListener('click', async () => {
         clear();
         resetView(); 
-        // try { await saveAnnotations(); } catch(e){ console.warn(e); }
-        try { await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas()); } catch (e) { console.warn(e); }
+        await ensureSaved();
     });
 
     if (!localStorage.getItem('imageSet')) {
@@ -632,9 +974,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // quick escape to cursor
-    document.addEventListener('keydown', e => { 
+    // keyboard support for cursor, undo and redo
+    document.addEventListener('keydown', async(e) => { 
         if (e.key === 'Escape') setTool('cursor'); 
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){
+            e.preventDefault(); 
+            undo();
+            await ensureSaved();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y'){
+            e.preventDefault(); 
+            redo();
+            await ensureSaved();
+        }
     });
 
     // Color pickers per class (optional)
@@ -692,8 +1044,10 @@ async function gotoImage(newId, navMeta){
     // Reset in-memory state for *this* view only
     window.imageId = newId;
     shapes = [];
-    undoStack = [];
-    highlightedIndex = -1;
+    // undoStack = [];
+    historyState = [];
+    historyIndex = -1
+    selectedShapeIndex = -1;
     view = { scale: 1, panX: 0, panY: 0 };
     applyViewport();
 
@@ -714,40 +1068,74 @@ async function gotoImage(newId, navMeta){
     }  
 }
 
-// ----- Auto Annotate images one by one-----
+
+function toPayload(arr) {
+  return arr.map(a => ({
+    x: a.x, y: a.y,
+    width: a.width, height: a.height,
+    label: a.label,
+    color: a.color,   
+    source: a.source || "auto",
+  }));
+}
+
+// ----- Auto Annotate single image-----
 document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
     if (!window.imageId) {
         alert("No image ID found. Please upload an image first.");
         return;
     }
 
+    // Confirm overwrite for the current image
+    const ok = window.confirm(
+        "This will DELETE all existing annotations on this image and replace them with auto-generated boxes. Continue?"
+    );
+    if (!ok) return;
+
     const loader = document.getElementById('loader-overlay');
+
     try {
         loader.style.display = 'flex';
-
+        document.getElementById('live-preview')?.style.setProperty('display', 'none');
+        
         const newAnnotations = await autoAnnotate(window.imageId);
 
-        shapes = shapes.concat(newAnnotations.map(box => ({
-            x: box.x, y: box.y, w: box.width, h: box.height,
-            label: box.label, color: box.color, source: "auto"
+        const payload = toPayload(newAnnotations.map(box => ({
+        x: box.x, y: box.y,
+        width: box.width, height: box.height,
+        label: box.label,
+        color: box.color,
+        source: "auto",
         })));
+
         
+        await saveAnnotations(window.imageId, payload, { replace: true, overwrite: true });
+
+
+        shapes = []; // clear existing
+        shapes = shapes.concat(payload.map(b => ({
+        x: b.x, y: b.y, w: b.width, h: b.height,
+        label: b.label,
+        color: b.color,       
+        source: b.source
+        })));
+
         drawAll();
         updateShapeList();
+        saveHistoryState?.();
         renderCountsCurrent();
         if (document.querySelector('#c-all.counts-pane.active')) {
-            requestAnimationFrame(renderCountsAll);
+        requestAnimationFrame(renderCountsAll);
         }
-        
-        await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas());
 
-    } catch (error) {
-        console.error("Auto annotation error:", error);
+
+    } catch (err) {
+        console.error("Auto annotation error:", err);
         alert("Failed to auto annotate.");
     } finally {
         loader.style.display = 'none';
     }
-});
+    });
 
 document.getElementById('auto-annotate-all-btn').addEventListener('click', batchAutoAnnotate);
 
@@ -763,24 +1151,61 @@ function getAllAnnotationsFromCanvas() {
     }));
 }
 
-// -----Save annotations to backend----
+// ----- NEW HELPER FUNCTION for move/resize -----
+function getHandle(mouseX, mouseY, shape) {
+    const drawX = (shape.x * imageScaleX) + canvasOffsetX;
+    const drawY = (shape.y * imageScaleY) + canvasOffsetY;
+    const drawW = shape.w * imageScaleX;
+    const drawH = shape.h * imageScaleY;
 
-async function saveAnnotations(imageId, annotations) {
+    if (Math.abs(mouseX - drawX) < handleSize && Math.abs(mouseY - drawY) < handleSize) return 'top-left';
+    if (Math.abs(mouseX - (drawX + drawW)) < handleSize && Math.abs(mouseY - drawY) < handleSize) return 'top-right';
+    if (Math.abs(mouseX - drawX) < handleSize && Math.abs(mouseY - (drawY + drawH)) < handleSize) return 'bottom-left';
+    if (Math.abs(mouseX - (drawX + drawW)) < handleSize && Math.abs(mouseY - (drawY + drawH)) < handleSize) return 'bottom-right';
+    
+    return null;
+}
+
+// -----Save annotations to backend----
+async function saveAnnotations(imageId, annotations, opts = {}) {
+  const {
+    replace   = false,   // when true: backend should delete existing boxes for this image_id, then save exactly these
+    overwrite = true,    // useful if your backend enforces locks/ownership; keep if you already support it
+    extra     = null,    // place for future fields (e.g., model name, confidence thresholds)
+  } = opts;
+
+  const payload = {
+    image_id: imageId,
+    annotations: Array.isArray(annotations) ? annotations : [],
+    replace: replace ? true : false,
+    overwrite: overwrite ? true : false,
+  };
+  if (extra && typeof extra === "object") Object.assign(payload, extra);
+
   const res = await fetch("/save-annotations/", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-CSRFToken": getCookie("csrftoken"),
     },
-    body: JSON.stringify({
-      image_id: imageId,
-      annotations: Array.isArray(annotations) ? annotations : [], // force list
-    }),
+    credentials: "same-origin",
+    body: JSON.stringify(payload),
   });
+
+  // Better error surfacing
   if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(`Failed to save annotations for image ${imageId}: ${txt}`);
+    const ct = res.headers.get("content-type") || "";
+    let detail = "";
+    try {
+      detail = ct.includes("application/json") ? JSON.stringify(await res.json()) : await res.text();
+    } catch {}
+    throw new Error(`Failed to save annotations for image ${imageId} (${res.status}): ${detail}`);
   }
+
+  // Optional: consume JSON response for counts/ids
+  let data = null;
+  try { data = await res.json(); } catch {}
+  return data; // may be null if backend returns no body
 }
 
 // -----Export annotations after saving-----
@@ -932,12 +1357,11 @@ window.deleteImageFromSession = deleteImageFromSession;
 
     const rail = document.getElementById('thumb-rail');
     const toggleBtn = document.getElementById('dock-toggle');
-    const grip = document.getElementById('dock-grip');
     const countEl = document.getElementById('dock-count');
 
     // ---- load persisted height/collapse ----
     const h = +localStorage.getItem('dock.h');
-    if (h && h >= 20 && h <= 120) dock.style.setProperty('--dock-h', `${h}px`);
+    if (h && h >= 20 && h <= 100) dock.style.setProperty('--dock-h', `${h}px`);
     const collapsed = localStorage.getItem('dock.collapsed') === '1';
     dock.dataset.collapsed = String(collapsed);
     toggleBtn.setAttribute('aria-expanded', (!collapsed).toString());
@@ -948,28 +1372,6 @@ window.deleteImageFromSession = deleteImageFromSession;
         dock.dataset.collapsed = newState;
         localStorage.setItem('dock.collapsed', newState === 'true' ? '1' : '0');
         toggleBtn.setAttribute('aria-expanded', (newState !== 'true').toString());
-    });
-
-    // ---- resize (drag grip) ----
-    let resizing = false, startY = 0, startH = 0;
-    grip.addEventListener('mousedown', (e) => {
-        resizing = true; startY = e.clientY;
-        startH = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h')) || 120;
-        document.body.style.userSelect = 'none';
-    });
-    window.addEventListener('mousemove', (e) => {
-        if (!resizing) return;
-        const dy = startY - e.clientY;
-        // From collapse height to full height with some extend
-        const next = Math.max(30, Math.min(120, startH + dy)); 
-        dock.style.setProperty('--dock-h', `${next}px`);
-    });
-    window.addEventListener('mouseup', () => {
-        if (!resizing) return;
-        resizing = false;
-        const h = parseFloat(getComputedStyle(dock).getPropertyValue('--dock-h'));
-        localStorage.setItem('dock.h', String(Math.round(h)));
-        document.body.style.userSelect = '';
     });
 
     // ---- Jump to an image by index in the current batch ----
@@ -994,19 +1396,57 @@ window.deleteImageFromSession = deleteImageFromSession;
     // ---- thumbnail helpers ----
     const THUMB_URL = (id) => `/thumb/${id}/`;  
     const SELECT = (idx) => typeof gotoIndex === 'function' ? gotoIndex(idx) : null;
+    // const livePreviewCanvas = document.getElementById('lp-canvas'); 
+    const livePreviewSection = document.getElementById('live-preview');
+    const originalLpParent = livePreviewSection ? livePreviewSection.parentElement : null;
 
-    function PREVIEW_IMAGE(id) {
-        // lightweight modal preview using the same thumb route (or a /media URL)
+    // Borrowing functions from Live Preview 
+    function PREVIEW_IMAGE(id, boxes, imageUrl, imageWidth, imageHeight) {
+        // Create the fixed overlay/modal container and "borrow" canvas from Live Preview
         const overlay = document.createElement('div');
-        overlay.style.cssText =
-        'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:grid;place-items:center;padding:24px;';
-        const img = document.createElement('img');
-        img.src = THUMB_URL(id);
-        img.alt = 'Preview';
-        img.style.cssText = 'max-width:90vw;max-height:85vh;border-radius:10px;box-shadow:0 12px 48px rgba(0,0,0,.6)';
-        overlay.append(img);
-        overlay.addEventListener('click', () => overlay.remove());
-        document.body.append(overlay);
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:grid;place-items:center;padding:24px;';
+        const canvas = document.getElementById('lp-canvas'); 
+        
+        if (!canvas || !originalLpParent) {
+            console.error("Live Preview Canvas or its original parent not found. Cannot show preview.");
+            return;
+        }
+
+        // Temporarily move the canvas into the new overlay
+        // NOTE: This automatically removes it from the #live-preview section.
+        overlay.append(canvas);
+        
+        // Temporarily set canvas styles for large modal view
+        const originalCanvasStyle = canvas.style.cssText;
+        canvas.style.cssText = 'max-width:90vw;max-height:85vh;border-radius:10px;display:block;background:#111;';
+        
+        // Set up the close handler to restore the element
+        overlay.addEventListener('click', (e) => {
+            // Only close if clicking outside the canvas
+            if (canvas.contains(e.target)) return;
+            
+            // Restore the canvas to its original parent (#live-preview section)
+            livePreviewSection.append(canvas); 
+            canvas.style.cssText = originalCanvasStyle; 
+            overlay.remove(); 
+        });
+
+        // Append the overlay to the body
+        document.body.append(overlay); 
+        
+        if (typeof window.pushLivePreview === 'function') {
+            const boxesForPreview = toPreviewBoxes(boxes); 
+            
+            // Push the new frame with a small delay to allow DOM layout 
+            window.pushLivePreview({ 
+                imageUrl: imageUrl, 
+                boxes: boxesForPreview,
+                itemId: id, 
+                ts: Date.now(),
+                imageWidth: imageWidth,
+                imageHeight: imageHeight
+            });
+        }
     }
 
     // ---- virtualization: lazy load with IntersectionObserver ----
@@ -1027,7 +1467,7 @@ window.deleteImageFromSession = deleteImageFromSession;
         if (!Array.isArray(window.imageSet)) return;
         const images = window.imageSet;
         countEl.textContent = images.length;
-        // countEl.textContent = `${images.length} image${images.length !== 1 ? 's' : ''}`;
+        
 
         rail.innerHTML = '';
         images.forEach((id, idx) => {
@@ -1048,14 +1488,28 @@ window.deleteImageFromSession = deleteImageFromSession;
             </div>
         `;
 
-        // clicks
-        li.addEventListener('click', (e) => {
-            // only bare click on the tile selects; option pills have their own handlers
-            if (e.target.closest('.opt')) return;
-            SELECT(idx);
+        li.querySelector('.opt.sel') .addEventListener('click', async (e) => { 
+            e.stopPropagation(); 
+            const currentActive = document.querySelector('.thumb[data-active="true"]');
+            if (currentActive) {
+                currentActive.removeAttribute('data-active');
+            }
+            SELECT(idx); 
+            li.dataset.active = 'true';
         });
-        li.querySelector('.opt.sel') .addEventListener('click', (e) => { e.stopPropagation(); SELECT(idx); });
-        li.querySelector('.opt.prev').addEventListener('click', async(e) => { e.stopPropagation(); await ensureSaved(); await loadImageAndAnnotations(); PREVIEW_IMAGE(id); });
+        li.querySelector('.opt.prev').addEventListener('click', async (e) => { 
+            e.stopPropagation(); 
+            const previewData = await fetchAnnotationsById(id); 
+            const boxes = previewData.annotations.map(box => ({
+                x: box.x, 
+                y: box.y, 
+                w: box.width, 
+                h: box.height,
+                label: box.label, 
+                color: box.color 
+            }));
+            PREVIEW_IMAGE(id, boxes, previewData.imageUrl, previewData.originalWidth, previewData.originalHeight); 
+        });
         // ---- delete image ----
         li.querySelector('.opt.del').addEventListener('click', async (e) => {
             e.stopPropagation();
@@ -1064,6 +1518,7 @@ window.deleteImageFromSession = deleteImageFromSession;
             window.imageSet = (JSON.parse(localStorage.getItem('imageSet') || '[]')).map(String);
             if (typeof renderDock === 'function') renderDock();
             if (typeof updateDockActive === 'function') updateDockActive();
+            await ensureSaved();
         });
 
         rail.appendChild(li);
@@ -1071,7 +1526,7 @@ window.deleteImageFromSession = deleteImageFromSession;
         });
     };
 
-    // expose a tiny hook you can call from your existing navigation code
+    // wire paging behavior with smooth next/prev
     window.updateDockActive = function updateDockActive() {
         const kids = rail.children;
         for (let i = 0; i < kids.length; i++) {
@@ -1083,17 +1538,55 @@ window.deleteImageFromSession = deleteImageFromSession;
         if (currentEl) currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
     };
 
-    // smooth drag/scroll for mouse users
-    let dragging = false, startX = 0, startLeft = 0;
-    rail.addEventListener('mousedown', (e) => { dragging = true; startX = e.clientX; startLeft = rail.scrollLeft; rail.style.cursor = 'grabbing'; });
-    window.addEventListener('mousemove', (e) => { if (dragging) rail.scrollLeft = startLeft - (e.clientX - startX); });
-    window.addEventListener('mouseup',   () => { if (dragging) { dragging = false; rail.style.cursor = ''; } });
+   (function initDockPaging(){
+        const rail = document.getElementById('thumb-rail');
+        if (!rail) return;
 
-    // keyboard: left/right to move highlight
-    rail.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowRight') { e.preventDefault(); SELECT(Math.min(window.currentIndex + 1, window.imageSet.length - 1)); }
-        if (e.key === 'ArrowLeft')  { e.preventDefault(); SELECT(Math.max(window.currentIndex - 1, 0)); }
-    });
+        const prevBtn = document.getElementById('dock-prev');
+        const nextBtn = document.getElementById('dock-next');
+
+        // How far to move per page (≈ visible width minus a little)
+        const pageSize = () => Math.max(120, Math.floor(rail.clientWidth * 0.9));
+
+        function page(direction){  // -1 = left, +1 = right
+            rail.scrollBy({ left: direction * pageSize(), behavior: 'smooth' });
+        }
+
+        function updatePagerDisabled(){
+            // Pad by 2px to avoid flicker at edges
+            const maxLeft = rail.scrollWidth - rail.clientWidth;
+            const left    = rail.scrollLeft;
+            prevBtn.disabled = left <= 2;
+            nextBtn.disabled = left >= maxLeft - 2;
+        }
+
+        // Clicks
+        prevBtn.addEventListener('click', () => page(-1));
+        nextBtn.addEventListener('click', () => page(+1));
+
+        // Keyboard when the rail has focus
+        rail.tabIndex = 0; 
+        rail.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft')  { e.preventDefault(); page(-1); }
+            if (e.key === 'ArrowRight') { e.preventDefault(); page(+1); }
+            if (e.key === 'Home')       { e.preventDefault(); rail.scrollTo({left: 0, behavior:'smooth'}); }
+            if (e.key === 'End')        { e.preventDefault(); rail.scrollTo({left: rail.scrollWidth, behavior:'smooth'}); }
+        });
+
+        // Keep the disabled state correct
+        rail.addEventListener('scroll', updatePagerDisabled, { passive:true });
+        window.addEventListener('resize', () => {
+            // Snap to nearest page after big resizes
+            const newLeft = Math.round(rail.scrollLeft / pageSize()) * pageSize();
+            rail.scrollTo({ left: newLeft });
+            updatePagerDisabled();
+        });
+
+        // Initial state (after first render)
+        // requestAnimationFrame(updatePagerDisabled);
+        window._updateDockPager = () => updatePagerDisabled();
+        requestAnimationFrame(() => window._updateDockPager?.());
+    })();
 
     if (Array.isArray(window.imageSet)) renderDock();
 })();
@@ -1250,4 +1743,115 @@ document.addEventListener('click', (e) => {
         renderCountsAll();
     }
 });
+
+// ----- Live Preview (ring buffer + canvas) -----
+(function () {
+    const FPS = 12, MAX_FRAMES = 300;
+    const st = {
+        buf: [], idx: 0, playing: true, speed: 1, follow: true, last: 0,
+        canvas: null, ctx: null, cache: new Map()
+    };
+    const $ = (id) => document.getElementById(id);
+
+    function init() {
+        st.canvas = $('lp-canvas'); st.ctx = st.canvas?.getContext('2d');
+        if (!st.canvas || !st.ctx) return;
+        requestAnimationFrame(loop);
+    }
+
+    function loop(t) {
+        const meta = $('lp-meta');
+        if (!st.buf.length) {
+        if (st.ctx && st.canvas) st.ctx.clearRect(0,0,st.canvas.width,st.canvas.height);
+        if (meta) meta.textContent = 'Waiting…';
+        return requestAnimationFrame(loop);
+        }
+        const iv = 1000 / (FPS * st.speed);
+        if (st.playing && (!st.last || (t - st.last) >= iv)) {
+        st.idx = st.follow ? st.buf.length - 1 : (st.idx + 1) % st.buf.length;
+        draw(st.buf[st.idx]); st.last = t;
+        }
+        requestAnimationFrame(loop);
+    }
+
+    function fit(img, explicitW, explicitH) {
+        // Prioritize the dimensions we passed, fall back to img.width (which is 0 when loading)
+        const naturalW = explicitW || img.width;
+        const naturalH = explicitH || img.height;
+        
+        // SAFETY: If we don't know the dimensions yet, return a neutral scale of 1
+        if (naturalW === 0 || naturalH === 0) return 1; 
+
+        const cont = st.canvas.parentElement;
+        maxW = cont ? cont.clientWidth : naturalW;
+        const scale = maxW / naturalW;
+
+        st.canvas.width = Math.max(1, Math.floor(naturalW * scale));
+        st.canvas.height = Math.max(1, Math.floor(naturalH * scale));
+        return scale;
+    }
+
+    function draw(frame) {
+        if (!frame || !st.ctx) return;
+        const { imageUrl, boxes = [], itemId, ts, imageWidth, imageHeight } = frame; 
+
+        let img = st.cache.get(imageUrl);
+        if (!img) {
+        img = new Image(); img.crossOrigin = 'anonymous';
+        img.src = imageUrl + (imageUrl.includes('?') ? '&' : '?') + '_lp=' + Date.now();
+        st.cache.set(imageUrl, img);
+        img.onload = () => draw(frame);
+        const meta = $('lp-meta'); if (meta) meta.textContent = 'Loading preview…';
+        return;
+        }
+        if (!img.complete) return;
+
+        const k = fit(img, imageWidth, imageHeight);
+        st.ctx.clearRect(0,0,st.canvas.width,st.canvas.height);
+        st.ctx.drawImage(img, 0, 0, st.canvas.width, st.canvas.height);
+
+        st.ctx.lineWidth = 2; st.ctx.font = '12px ui-sans-serif'; st.ctx.textBaseline = 'top';
+        boxes.forEach(b => {
+            const sourceW = imageWidth || img.width;   
+            const sourceH = imageHeight || img.height; 
+
+            if (sourceW === 0 || sourceH === 0) return; 
+
+            const norm = b.w <= 1 && b.h <= 1 && b.x <= 1 && b.y <= 1;
+            const x = (norm ? b.x * sourceW  : b.x) * k;
+            const y = (norm ? b.y * sourceH : b.y) * k;
+            const w = (norm ? b.w * sourceW  : b.w) * k;
+            const h = (norm ? b.h * sourceH : b.h) * k;
+            st.ctx.fillStyle = 'rgba(34,197,94,0.15)'; st.ctx.strokeStyle = '#22c55e';
+            st.ctx.fillRect(x,y,w,h); st.ctx.strokeRect(x,y,w,h);
+            const tag = `${b.label ?? ''}${b.score!=null?' '+Math.round(b.score*100)+'%':''}`;
+            if (tag.trim()) {
+                const pad=4, th=16, tw = st.ctx.measureText(tag).width + pad*2;
+                st.ctx.fillStyle = 'rgba(0,0,0,0.6)'; st.ctx.fillRect(x, Math.max(0,y-th), tw, th);
+                st.ctx.fillStyle = '#fff'; st.ctx.fillText(tag, x+pad, Math.max(0,y-th)+2);
+            }
+        });
+        const meta = $('lp-meta');
+        if (meta) meta.textContent = `${ts ? new Date(ts).toLocaleTimeString() : ''} · ${st.buf.length} frame(s)`;
+    }
+
+    // Public API: push a preview frame
+    window.pushLivePreview = function ({ 
+        imageUrl, 
+        boxes = [], 
+        itemId, 
+        ts = Date.now(), 
+        imageWidth,
+        imageHeight 
+    }) {
+        if (!imageUrl) return;
+        // MUST STORE THESE IN THE BUFFER
+        st.buf.push({ imageUrl, boxes, itemId, ts, imageWidth, imageHeight }); 
+        if (st.buf.length > MAX_FRAMES) st.buf.shift();
+        if (st.follow) st.idx = st.buf.length - 1;
+    };
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.getElementById('lp-canvas')) init();
+    });
+})();
 
