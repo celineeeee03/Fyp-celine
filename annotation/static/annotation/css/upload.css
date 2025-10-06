@@ -161,7 +161,7 @@ main {
   }
 
   50% {
-    transform: hue-rotate(90deg);
+    filter: hue-rotate(90deg);
   }
 
   100% {

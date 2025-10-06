@@ -1,3 +1,6 @@
+// --- A flag for live preview only running in batch annotation ---
+window.__batchMode = false;
+
 // -----Global Vars-----
 const image = document.getElementById('image-to-annotate');
 const canvas = document.getElementById('canvas');
@@ -70,6 +73,50 @@ function applyViewport() {
     target.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.scale})`;
 }
 
+// This is for "Live Preview"
+function getPreviewUrlForImage(id) {
+    // If the finished image is the one currently displayed, reuse the on-page <img> src
+    if (String(window.imageId) === String(id) && image?.src) {
+        return image.src;
+    }
+    // Otherwise use the thumb endpoint for THAT id 
+    return `/thumb/${id}/?v=${Date.now()}`; // cache-buster keeps it fresh
+}
+
+function toPreviewBoxes(arr) {
+    if (!Array.isArray(arr)) return [];
+    // Accept both width/height (server payload) and w/h (canvas shapes)
+    return arr.map(b => ({
+        x: b.x,
+        y: b.y,
+        w: b.w != null ? b.w : b.width,
+        h: b.h != null ? b.h : b.height,
+        label: b.label
+    }));
+}
+
+// Isolate annotation fetching from live preview loader (This is for thumbnail's ID directly)
+async function fetchAnnotationsById(imageId) {
+    try {
+        // Use the ID directly, bypassing global window.imageId
+        const response = await fetch(`/get-annotations/${imageId}/`);
+        if (!response.ok) throw new Error("Failed to fetch annotation data");
+        const data = await response.json();
+        
+        // Return only the data required for the preview (image URL and boxes)
+        return {
+            imageUrl: data.image_url,
+            annotations: data.annotations || [],
+            originalWidth: data.original_width,
+            originalHeight: data.original_height
+        };
+
+    } catch (error) {
+        console.error("Error fetching preview data:", error);
+        return { annotations: [] };
+    }
+}
+
 // ----- Bounding box color setting----- (refer to views.py)
 let classColors = {
     'ambulance': '#e6194B',        // Red
@@ -112,53 +159,57 @@ async function loadImageAndAnnotations() {
 
         const data = await response.json();
 
-        // Load the image
-        image.src = data.image_url;
-
-        // Correctly set canvas size after the image is ready
-        image.onload = () => {
-            const container = document.getElementById('stage');
+        // CRITICAL FIX: Add a promise to wait for the image to load.
+        await new Promise((resolve) => {
+            image.onload = resolve;
+            image.src = data.image_url;
             
-            // Set canvas dimensions to match the container
-            canvas.width = container.clientWidth;
-            canvas.height = container.clientHeight;
+            // Handle cached images that fire 'load' instantly
+            if (image.complete) resolve(); 
+        });
 
-            canvasOffsetX = (container.clientWidth - image.clientWidth) / 2;
-            canvasOffsetY = (container.clientHeight - image.clientHeight) / 2;
+        // Clear shapes immediately after image is confirmed loaded
+        shapes = []; 
+        
+        // The image is loaded and sized
+        const container = document.getElementById('stage');
+        
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+        
+        canvasOffsetX = (container.clientWidth - image.clientWidth) / 2;
+        canvasOffsetY = (container.clientHeight - image.clientHeight) / 2;
+        
+        if (data.original_width && data.original_height) {
+            imageScaleX = image.clientWidth / data.original_width;
+            imageScaleY = image.clientHeight / data.original_height;
+        }
 
-            if (data.original_width && data.original_height) {
-                imageScaleX = image.clientWidth / data.original_width;
-                imageScaleY = image.clientHeight / data.original_height;
-            }
+        // Add to shapes array
+        if (Array.isArray(data.annotations) && data.annotations.length > 0) {
+            shapes = data.annotations.map(box => ({
+                x: box.x, y: box.y, w: box.width, h: box.height,
+                label: box.label, 
+                color: box.color || classColors[(box.label || '').toLowerCase()] || currentColor,
+                source: box.source || 'auto'
+            }));
+            document.querySelector('.info-col').style.visibility = 'visible';
+        } else {
+            // Note: shapes was already cleared, but this keeps logic consistent
+            shapes = []; 
+        }
 
-            if (Array.isArray(data.annotations) && data.annotations.length > 0) {
-                shapes = data.annotations.map(box => ({
-                    x: box.x, 
-                    y: box.y, 
-                    w: box.width, 
-                    h: box.height,
-                    label: box.label, 
-                    color: box.color || classColors[(box.label || '').toLowerCase()] || currentColor,
-                    source: box.source || 'auto'
-                }));
-          
-                document.querySelector('.info-col').style.visibility = 'visible';
-            } else {
-                shapes = [];
-            }
+        // Finalize state
+        historyState = [];
+        historyIndex = -1;
+        saveHistoryState();
+        drawAll(); // Call draw after shapes is fully updated
+        updateShapeList();
+        renderCountsCurrent();
 
-            historyState = [];
-            historyIndex = -1;
-
-            saveHistoryState();
-            drawAll();
-            updateShapeList();
-            renderCountsCurrent();
-
-            if (document.querySelector('#c-all.counts-pane.active')) {
-                requestIdleCallback ? requestIdleCallback(renderCountsAll) : setTimeout(renderCountsAll, 0);
-            }
-        };
+        if (document.querySelector('#c-all.counts-pane.active')) {
+            requestIdleCallback ? requestIdleCallback(renderCountsAll) : setTimeout(renderCountsAll, 0);
+        }
 
     } catch (error) {
         console.error("Error loading image or annotations:", error);
@@ -470,7 +521,7 @@ canvas.addEventListener('click', async (e) => {
         return;
     }
 
-     // select what we clicked
+    // select what we clicked
     selectedShapeIndex = hit;
 
     const s = shapes[selectedShapeIndex];
@@ -500,21 +551,6 @@ canvas.addEventListener('click', async (e) => {
         updateShapeList(); 
     }
 });
-
-// // Add a visible “Delete” button to the annotation coordinates list
-// const delShapeBtn = document.getElementById('delete-shape');
-// if (delShapeBtn) delShapeBtn.addEventListener('click', async () => {
-//     if (selectedShapeIndex === -1) return;
-//     shapes.splice(selectedShapeIndex, 1);
-//     selectedShapeIndex = -1;
-//     isResizing = false;
-//     isMoving = false;
-//     resizeHandle = '';
-//     drawAll();
-//     updateShapeList();
-//     saveHistoryState();
-//     await ensureSaved();
-// });
 
 // Delete selected box with delete/backspace with keyboard support
 document.addEventListener('keydown', async(e) => {
@@ -773,6 +809,9 @@ async function batchAutoAnnotate() {
     progressContainer.style.display = 'flex';
     progressBar.style.width = '0%';
 
+    window.__batchMode = true;
+    document.getElementById('live-preview')?.style.removeProperty('display'); 
+
     try {
         for (let i = 0; i < ids.length; i++) {
             const imageId = ids[i];
@@ -801,6 +840,7 @@ async function batchAutoAnnotate() {
                     x: box.x, y: box.y, w: box.width, h: box.height,
                     label: box.label, color: box.color, source: box.source
                 })));
+
                 drawAll();
                 updateShapeList();
                 updateShapeList();
@@ -812,13 +852,23 @@ async function batchAutoAnnotate() {
                     requestAnimationFrame(renderCountsAll);
                 }
             }
+            
+            // NEW: push one preview frame for this finished image (current or not)
+            if (typeof window.pushLivePreview === 'function') {
+                const boxes = toPreviewBoxes(annotationsToSave);
+                const imageUrl = getPreviewUrlForImage(imageId);
+                window.pushLivePreview({ imageUrl, boxes, itemId: imageId, ts: Date.now()});
+            }
         }
         loaderText.textContent = "Batch annotation complete!";
+
     } catch (error) {
         console.error("Batch annotation error:", error);
         alert("An error occurred during batch processing. Check the console for details.");
         loaderText.textContent = "An error occurred.";
     } finally {
+        window.__batchMode = false;
+
         setTimeout(() => {
             loader.style.display = 'none';
             progressContainer.style.display = 'none';
@@ -1029,7 +1079,7 @@ function toPayload(arr) {
   }));
 }
 
-// ----- Auto Annotate images one by one-----
+// ----- Auto Annotate single image-----
 document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
     if (!window.imageId) {
         alert("No image ID found. Please upload an image first.");
@@ -1046,7 +1096,7 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
 
     try {
         loader.style.display = 'flex';
-
+        document.getElementById('live-preview')?.style.setProperty('display', 'none');
         
         const newAnnotations = await autoAnnotate(window.imageId);
 
@@ -1061,7 +1111,7 @@ document.getElementById('auto-annotate-btn').addEventListener('click', async () 
         
         await saveAnnotations(window.imageId, payload, { replace: true, overwrite: true });
 
-        
+
         shapes = []; // clear existing
         shapes = shapes.concat(payload.map(b => ({
         x: b.x, y: b.y, w: b.width, h: b.height,
@@ -1346,19 +1396,57 @@ window.deleteImageFromSession = deleteImageFromSession;
     // ---- thumbnail helpers ----
     const THUMB_URL = (id) => `/thumb/${id}/`;  
     const SELECT = (idx) => typeof gotoIndex === 'function' ? gotoIndex(idx) : null;
+    // const livePreviewCanvas = document.getElementById('lp-canvas'); 
+    const livePreviewSection = document.getElementById('live-preview');
+    const originalLpParent = livePreviewSection ? livePreviewSection.parentElement : null;
 
-    function PREVIEW_IMAGE(id) {
-        // lightweight modal preview using the same thumb route (or a /media URL)
+    // Borrowing functions from Live Preview 
+    function PREVIEW_IMAGE(id, boxes, imageUrl, imageWidth, imageHeight) {
+        // Create the fixed overlay/modal container and "borrow" canvas from Live Preview
         const overlay = document.createElement('div');
-        overlay.style.cssText =
-        'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:grid;place-items:center;padding:24px;';
-        const img = document.createElement('img');
-        img.src = THUMB_URL(id);
-        img.alt = 'Preview';
-        img.style.cssText = 'max-width:90vw;max-height:85vh;border-radius:10px;box-shadow:0 12px 48px rgba(0,0,0,.6)';
-        overlay.append(img);
-        overlay.addEventListener('click', () => overlay.remove());
-        document.body.append(overlay);
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:grid;place-items:center;padding:24px;';
+        const canvas = document.getElementById('lp-canvas'); 
+        
+        if (!canvas || !originalLpParent) {
+            console.error("Live Preview Canvas or its original parent not found. Cannot show preview.");
+            return;
+        }
+
+        // Temporarily move the canvas into the new overlay
+        // NOTE: This automatically removes it from the #live-preview section.
+        overlay.append(canvas);
+        
+        // Temporarily set canvas styles for large modal view
+        const originalCanvasStyle = canvas.style.cssText;
+        canvas.style.cssText = 'max-width:90vw;max-height:85vh;border-radius:10px;display:block;background:#111;';
+        
+        // Set up the close handler to restore the element
+        overlay.addEventListener('click', (e) => {
+            // Only close if clicking outside the canvas
+            if (canvas.contains(e.target)) return;
+            
+            // Restore the canvas to its original parent (#live-preview section)
+            livePreviewSection.append(canvas); 
+            canvas.style.cssText = originalCanvasStyle; 
+            overlay.remove(); 
+        });
+
+        // Append the overlay to the body
+        document.body.append(overlay); 
+        
+        if (typeof window.pushLivePreview === 'function') {
+            const boxesForPreview = toPreviewBoxes(boxes); 
+            
+            // Push the new frame with a small delay to allow DOM layout 
+            window.pushLivePreview({ 
+                imageUrl: imageUrl, 
+                boxes: boxesForPreview,
+                itemId: id, 
+                ts: Date.now(),
+                imageWidth: imageWidth,
+                imageHeight: imageHeight
+            });
+        }
     }
 
     // ---- virtualization: lazy load with IntersectionObserver ----
@@ -1400,14 +1488,28 @@ window.deleteImageFromSession = deleteImageFromSession;
             </div>
         `;
 
-        // clicks
-        li.addEventListener('click', (e) => {
-            // only bare click on the tile selects; option pills have their own handlers
-            if (e.target.closest('.opt')) return;
-            SELECT(idx);
+        li.querySelector('.opt.sel') .addEventListener('click', async (e) => { 
+            e.stopPropagation(); 
+            const currentActive = document.querySelector('.thumb[data-active="true"]');
+            if (currentActive) {
+                currentActive.removeAttribute('data-active');
+            }
+            SELECT(idx); 
+            li.dataset.active = 'true';
         });
-        li.querySelector('.opt.sel') .addEventListener('click', async (e) => { e.stopPropagation(); SELECT(idx); });
-        li.querySelector('.opt.prev').addEventListener('click', async (e) => { e.stopPropagation(); await ensureSaved(); await loadImageAndAnnotations(); PREVIEW_IMAGE(id); });
+        li.querySelector('.opt.prev').addEventListener('click', async (e) => { 
+            e.stopPropagation(); 
+            const previewData = await fetchAnnotationsById(id); 
+            const boxes = previewData.annotations.map(box => ({
+                x: box.x, 
+                y: box.y, 
+                w: box.width, 
+                h: box.height,
+                label: box.label, 
+                color: box.color 
+            }));
+            PREVIEW_IMAGE(id, boxes, previewData.imageUrl, previewData.originalWidth, previewData.originalHeight); 
+        });
         // ---- delete image ----
         li.querySelector('.opt.del').addEventListener('click', async (e) => {
             e.stopPropagation();
@@ -1485,18 +1587,6 @@ window.deleteImageFromSession = deleteImageFromSession;
         window._updateDockPager = () => updatePagerDisabled();
         requestAnimationFrame(() => window._updateDockPager?.());
     })();
-
-    // keyboard: left/right to move highlight when thumb is focus 
-    // thumb.addEventListener('keydown', (e) => {
-    //     if (e.key === 'ArrowRight') { 
-    //         e.preventDefault(); 
-    //         SELECT(Math.min(window.currentIndex + 1, window.imageSet.length - 1)); 
-    //     }
-    //     if (e.key === 'ArrowLeft')  { 
-    //         e.preventDefault(); 
-    //         SELECT(Math.max(window.currentIndex - 1, 0)); 
-    //     }
-    // });
 
     if (Array.isArray(window.imageSet)) renderDock();
 })();
@@ -1653,4 +1743,115 @@ document.addEventListener('click', (e) => {
         renderCountsAll();
     }
 });
+
+// ----- Live Preview (ring buffer + canvas) -----
+(function () {
+    const FPS = 12, MAX_FRAMES = 300;
+    const st = {
+        buf: [], idx: 0, playing: true, speed: 1, follow: true, last: 0,
+        canvas: null, ctx: null, cache: new Map()
+    };
+    const $ = (id) => document.getElementById(id);
+
+    function init() {
+        st.canvas = $('lp-canvas'); st.ctx = st.canvas?.getContext('2d');
+        if (!st.canvas || !st.ctx) return;
+        requestAnimationFrame(loop);
+    }
+
+    function loop(t) {
+        const meta = $('lp-meta');
+        if (!st.buf.length) {
+        if (st.ctx && st.canvas) st.ctx.clearRect(0,0,st.canvas.width,st.canvas.height);
+        if (meta) meta.textContent = 'Waiting…';
+        return requestAnimationFrame(loop);
+        }
+        const iv = 1000 / (FPS * st.speed);
+        if (st.playing && (!st.last || (t - st.last) >= iv)) {
+        st.idx = st.follow ? st.buf.length - 1 : (st.idx + 1) % st.buf.length;
+        draw(st.buf[st.idx]); st.last = t;
+        }
+        requestAnimationFrame(loop);
+    }
+
+    function fit(img, explicitW, explicitH) {
+        // Prioritize the dimensions we passed, fall back to img.width (which is 0 when loading)
+        const naturalW = explicitW || img.width;
+        const naturalH = explicitH || img.height;
+        
+        // SAFETY: If we don't know the dimensions yet, return a neutral scale of 1
+        if (naturalW === 0 || naturalH === 0) return 1; 
+
+        const cont = st.canvas.parentElement;
+        maxW = cont ? cont.clientWidth : naturalW;
+        const scale = maxW / naturalW;
+
+        st.canvas.width = Math.max(1, Math.floor(naturalW * scale));
+        st.canvas.height = Math.max(1, Math.floor(naturalH * scale));
+        return scale;
+    }
+
+    function draw(frame) {
+        if (!frame || !st.ctx) return;
+        const { imageUrl, boxes = [], itemId, ts, imageWidth, imageHeight } = frame; 
+
+        let img = st.cache.get(imageUrl);
+        if (!img) {
+        img = new Image(); img.crossOrigin = 'anonymous';
+        img.src = imageUrl + (imageUrl.includes('?') ? '&' : '?') + '_lp=' + Date.now();
+        st.cache.set(imageUrl, img);
+        img.onload = () => draw(frame);
+        const meta = $('lp-meta'); if (meta) meta.textContent = 'Loading preview…';
+        return;
+        }
+        if (!img.complete) return;
+
+        const k = fit(img, imageWidth, imageHeight);
+        st.ctx.clearRect(0,0,st.canvas.width,st.canvas.height);
+        st.ctx.drawImage(img, 0, 0, st.canvas.width, st.canvas.height);
+
+        st.ctx.lineWidth = 2; st.ctx.font = '12px ui-sans-serif'; st.ctx.textBaseline = 'top';
+        boxes.forEach(b => {
+            const sourceW = imageWidth || img.width;   
+            const sourceH = imageHeight || img.height; 
+
+            if (sourceW === 0 || sourceH === 0) return; 
+
+            const norm = b.w <= 1 && b.h <= 1 && b.x <= 1 && b.y <= 1;
+            const x = (norm ? b.x * sourceW  : b.x) * k;
+            const y = (norm ? b.y * sourceH : b.y) * k;
+            const w = (norm ? b.w * sourceW  : b.w) * k;
+            const h = (norm ? b.h * sourceH : b.h) * k;
+            st.ctx.fillStyle = 'rgba(34,197,94,0.15)'; st.ctx.strokeStyle = '#22c55e';
+            st.ctx.fillRect(x,y,w,h); st.ctx.strokeRect(x,y,w,h);
+            const tag = `${b.label ?? ''}${b.score!=null?' '+Math.round(b.score*100)+'%':''}`;
+            if (tag.trim()) {
+                const pad=4, th=16, tw = st.ctx.measureText(tag).width + pad*2;
+                st.ctx.fillStyle = 'rgba(0,0,0,0.6)'; st.ctx.fillRect(x, Math.max(0,y-th), tw, th);
+                st.ctx.fillStyle = '#fff'; st.ctx.fillText(tag, x+pad, Math.max(0,y-th)+2);
+            }
+        });
+        const meta = $('lp-meta');
+        if (meta) meta.textContent = `${ts ? new Date(ts).toLocaleTimeString() : ''} · ${st.buf.length} frame(s)`;
+    }
+
+    // Public API: push a preview frame
+    window.pushLivePreview = function ({ 
+        imageUrl, 
+        boxes = [], 
+        itemId, 
+        ts = Date.now(), 
+        imageWidth,
+        imageHeight 
+    }) {
+        if (!imageUrl) return;
+        // MUST STORE THESE IN THE BUFFER
+        st.buf.push({ imageUrl, boxes, itemId, ts, imageWidth, imageHeight }); 
+        if (st.buf.length > MAX_FRAMES) st.buf.shift();
+        if (st.follow) st.idx = st.buf.length - 1;
+    };
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.getElementById('lp-canvas')) init();
+    });
+})();
 
