@@ -693,13 +693,13 @@ function updateShapeList() {
         evt.preventDefault();
         evt.stopPropagation();
 
-        // delete this specific row's shape
         shapes.splice(index, 1);
         if (selectedShapeIndex === index) selectedShapeIndex = -1;
         else if (selectedShapeIndex > index) selectedShapeIndex -= 1;
 
         drawAll();
         updateShapeList();
+        renderCountsCurrent(); 
         saveHistoryState();
         await ensureSaved();
         });
