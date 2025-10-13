@@ -198,6 +198,7 @@ function getProgressList() {
   return list;
 }
 
+// To log the status
 function logProgress(id, text, status) {
   // status: 'ok' | 'err' | '' (neutral)
   const list = getProgressList();
@@ -345,6 +346,9 @@ async function queueFiles(files) {
     clearBtn.hidden = false;
   }
 }
+
+
+
 
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -565,7 +569,7 @@ UploadBtn?.addEventListener('click', async () => {
 });
 
 
-// Clean-up session if click clear //
+// Clean-up session if click cancel/close button //
 async function cleanupSession() {
   // prefer fetch so we can await the result; fall back to sendBeacon if needed
   try {
@@ -639,7 +643,7 @@ async function handleCancelOrClose(ev) {
       li.textContent = 'Cleaning up session…';
       progressList.appendChild(li);
     }
-    await cleanupSession(); // your helper that POSTs /cleanup-session/
+    await cleanupSession();  
   } catch (e) {
     console.warn('cleanup-session error:', e);
     // best-effort fallback (optional)
