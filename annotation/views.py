@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.shortcuts import render
 from django.shortcuts import get_list_or_404
 from rest_framework.permissions import AllowAny
-from rest_framework.parsers import MultiPartParser
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from ultralytics import YOLO
 import os, shutil
 import tempfile
@@ -21,17 +21,20 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from django.http import FileResponse, Http404
 import mimetypes
+from functools import lru_cache
 
 import io
 import os
 import zipfile
 import logging
+import hashlib
 
 from django.http import FileResponse, HttpResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 logger = logging.getLogger(__name__)
+#WEIGHTS_DIR = os.path.join(settings.BASE_DIR, "weights")
 
 CLASSES = [
     'ambulance', 'army vehicle', 'auto rickshaw', 'bicycle', 'bus', 'car', 'garbagevan',
@@ -39,8 +42,54 @@ CLASSES = [
     'scooter', 'suv', 'taxi', 'three wheelers -CNG-', 'truck', 'van', 'wheelbarrow'
 ]
 CLASS_TO_ID = {name: i for i, name in enumerate(CLASSES)}
+COLOR_OVERRIDES = {
+    'ambulance': '#e6194B',
+    'army vehicle': '#3cb44b',
+    'auto rickshaw': '#0000FF',
+    'bicycle': '#FFA500',
+    'bus': '#911eb4',
+    'car': '#00CCCC',
+    'garbagevan': '#FFD700',
+    'human hauler': '#9A6324',
+    'minibus': '#893F45',
+    'minivan': '#008080',
+    'motorbike': '#C54B8C',
+    'pickup': '#997A8D',
+    'policecar': '#4169E1',
+    'rickshaw': '#BCB88A',
+    'scooter': '#702963',
+    'suv': '#013220',
+    'taxi': '#FDEE00',
+    'three wheelers -CNG-': '#808000',
+    'truck': '#8B0000',
+    'van': '#4682B4',
+    'wheelbarrow': '#708090',
+}
 
+LABEL_ALIASES = {
+    'motorcycle': 'motorbike',
+    'auto-rickshaw': 'auto rickshaw',
+    'autorickshaw': 'auto rickshaw',
+    'police car': 'policecar',
+    'garbage van': 'garbagevan',
+    'three wheelers cng': 'three wheelers -CNG-',
+    'three-wheeler cng': 'three wheelers -CNG-',
+    'three-wheeler': 'three wheelers -CNG-',
+    'suvs': 'suv',
+    'bicycles': 'bicycle',
+    'cars': 'car',
+}
 
+MODEL_REGISTRY = {
+    # Your YOLOv11 (best.pt) path
+    "yolov11n": "best.pt",
+    # Ultralytics v8m (Ultralytics will auto-download if only the name is given)
+    "yolov8m": "yolov8m.pt",
+    # Project default (change if you have another default)
+    "custom":  "best.pt",
+}
+
+DEFAULT_MODEL_KEY = "yolov11n"
 
 #----------------HELPER----------------------------------#
 def get_session_id(request):
@@ -92,8 +141,32 @@ def write_classes_files_to_zip(zip_file, names):
     # data.yaml (minimal)
     zip_file.writestr("data.yaml", _yolo_names_yaml(list(names)))
     
+@lru_cache(maxsize=8)
+def get_yolo_model(model_key: str) -> YOLO:
+    """Load & cache a YOLO model by UI key."""
+    weight = MODEL_REGISTRY.get(model_key, MODEL_REGISTRY[DEFAULT_MODEL_KEY])
+    return YOLO(weight)
+
+def canonicalize(label: str) -> str:
+    raw = (label or '').strip().lower()
+    if raw in LABEL_ALIASES:
+        return LABEL_ALIASES[raw]
+    simplified = raw.replace('-', ' ').replace('_', ' ')
+    simplified = ' '.join(simplified.split())
+    return LABEL_ALIASES.get(simplified, raw)
+
+def _fallback_color(label: str) -> str:
+    h = hashlib.md5((label or '').encode('utf-8')).hexdigest()
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    r, g, b = max(r, 40), max(g, 40), max(b, 40)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+def color_for(label: str) -> str:
+    key = canonicalize(label)
+    return COLOR_OVERRIDES.get(key, _fallback_color(key))
 
 
+#----------------FUNCTION---------------------------------#
 
 class UploadImageView(APIView):
     def post(self, request, *args, **kwargs):
@@ -212,102 +285,78 @@ class GetAnnotationsAPIView(APIView):
         except UploadedImage.DoesNotExist:
             return Response({"error": "Image not found"}, status=status.HTTP_404_NOT_FOUND)
 
+# Auto Annotate API
 class AutoAnnotateAPIView(APIView):
-    parser_classes = [MultiPartParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request, image_id=None, *args, **kwargs):
-        # The image_id from the URL takes precedence
+        # 1) Resolve image
         if image_id:
             uploaded_image = get_object_or_404(UploadedImage, id=image_id)
-        
-        # Fallback for handling a direct file upload without an ID
         else:
             image_file = request.FILES.get('image')
             if not image_file:
-                return Response({"error": "No image file provided."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"error": "No image file provided."},
+                                status=status.HTTP_400_BAD_REQUEST)
             uploaded_image = UploadedImage.objects.create(image=image_file)
 
-       
+        # 2) Model selection
+        model_key = (request.GET.get("model")
+                     or request.data.get("model")
+                     or DEFAULT_MODEL_KEY)
+        if model_key not in MODEL_REGISTRY:
+            model_key = DEFAULT_MODEL_KEY
 
-        # Run YOLO detection
-        # Use the image content directly from the model instance to avoid re-reading
-        image_content = uploaded_image.image.read()
-        
-        with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp:
-            tmp.write(image_content)
+        # 3) Read image once
+        try:
+            uploaded_image.image.open()
+        except Exception:
+            pass
+        uploaded_image.image.seek(0)
+        img_bytes = uploaded_image.image.read()
+
+        # 4) Temp file + inference
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
+            tmp.write(img_bytes or b"")
             tmp_path = tmp.name
+        try:
+            model = get_yolo_model(model_key)
+            # (Optional) vary thresholds by model_key if you want
+            results = model.predict(source=tmp_path, conf=0.5, iou=0.4)
+        finally:
+            try: os.remove(tmp_path)
+            except OSError: pass
 
-        model = YOLO("best.pt")
-        results = model.predict(
-            source=tmp_path,
-            conf=0.5,
-            iou=0.4
-        )
-        os.remove(tmp_path)
-        '''
-        color_map = [
-            'ambulance', 'army vehicle', 'auto rickshaw', 'bicycle', 'bus', 'car', 'garbagevan',
-            'human hauler', 'minibus', 'minivan', 'motorbike', 'pickup', 'policecar', 'rickshaw',
-            'scooter', 'suv', 'taxi', 'three wheelers -CNG-', 'truck', 'van', 'wheelbarrow'
-        ]
-        '''
-        color_map = {
-            'ambulance': '#e6194B',        
-            'army vehicle': '#3cb44b',     
-            'auto rickshaw': '#0000FF',    
-            'bicycle': '#FFA500',          
-            'bus': '#911eb4',              
-            'car': '#00CCCC',              
-            'garbagevan': '#FFD700',       
-            'human hauler': '#9A6324',     
-            'minibus': '#893F45',          
-            'minivan': '#008080',          
-            'motorbike': '#C54B8C',        
-            'pickup': '#997A8D',           
-            'policecar': '#4169E1',        
-            'rickshaw': '#BCB88A',         
-            'scooter': '#702963',          
-            'suv': '#013220',              
-            'taxi': '#FDEE00',             
-            'three wheelers -CNG-': '#808000',
-            'truck': '#8B0000',            
-            'van': '#4682B4',              
-            'wheelbarrow': '#708090'    
-        }
-
-        annotations = []
+        # 5) Persist + return annotations (labels normalized, colors from your map/fallback)
+        ann_out = []
         for result in results:
+            names = result.names  # {class_id: label}
             for box in result.boxes:
                 cls_id = int(box.cls)
-                label = result.names[cls_id].lower()
-                if label in color_map:
-                    x1, y1, x2, y2 = box.xyxy[0].tolist()
-                    
-                    # Create the annotation record in the database
-                    Annotation.objects.create(
-                        image=uploaded_image,
-                        x=x1,
-                        y=y1,
-                        width=x2 - x1,
-                        height=y2 - y1,
-                        label=label,
-                        source="auto"
-                    )
-                    
-                    # Prepare the annotation data to be sent back to the frontend
-                    annotations.append({
-                        "label": label,
-                        "x": x1,
-                        "y": y1,
-                        "width": x2 - x1,
-                        "height": y2 - y1,
-                        "color": color_map[label]
-                    })
+                raw_label = names.get(cls_id, str(cls_id))
+                label = canonicalize(raw_label)
+                x1, y1, x2, y2 = map(float, box.xyxy[0].tolist())
+
+                Annotation.objects.create(
+                    image=uploaded_image,
+                    x=x1, y=y1,
+                    width=x2 - x1, height=y2 - y1,
+                    label=label,
+                    source="auto",
+                )
+                ann_out.append({
+                    "label": label,
+                    "x": x1, "y": y1,
+                    "width": x2 - x1, "height": y2 - y1,
+                    "color": color_for(label),
+                })
 
         return Response({
             "status": "success",
             "image_id": uploaded_image.id,
-            "annotations": annotations
+            "model_used": model_key,
+            "count": len(ann_out),
+            "annotations": ann_out,
         })
 
 
