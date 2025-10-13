@@ -89,15 +89,23 @@
               <li><a class="dropdown-item" href="#" id="auto-annotate-btn"><small>Annotate This Image</small></a></li>
               <li><a class="dropdown-item" href="#" id="auto-annotate-all-btn"><small>Annotate All Images</small></a></li>
             </ul>
-          </div>
-            <div id="vehicle-class-container">
-              <label for="vehicle-class"><small>Vehicle Class:</small></label>
-              <select id="vehicle-class">
+            </div>
+            <div id="model-select-container" class="d-flex align-items-center gap-2">
+              <label for="model-select" class="mb-0"><small>Model:</small></label>
+              <select id="model-select" class="form-select form-select-sm" >
+                <option value="yolov11n">YOLOv11n (fast)</option>
+                <option value="yolov8m">YOLOv8m (legacy)</option>
+                <option value="custom">Custom (project default)</option>
+              </select>
+            </div>
+          
+            <div id="vehicle-class-container" class="d-flex align-items-center gap-2 px-2 py-1 rounded-2">
+              <label for="vehicle-class" class="mb-0"><small>Vehicle Class:</small></label>
+              <select id="vehicle-class" class="form-select form-select-sm" >
                 <option value="Car">Car</option>
                 <option value="Bus">Bus</option>
                 <option value="Motorcycle">Motorcycle</option>
                 <option value="Truck">Truck</option>
-              
               </select>
             </div>
           </div>

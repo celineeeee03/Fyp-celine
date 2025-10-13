@@ -353,3 +353,100 @@ main {
     flex-wrap: wrap;
     justify-content: center;
   }
+
+
+    
+  /* overlay + container */
+  #datasetModal.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:1050}
+  #datasetModal.modal-overlay.show{display:block}
+  #datasetModal .modal-content{margin:5vh auto;max-width:1000px;background:#fff;border-radius:12px;padding:1rem;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  /* Constrain modal height and make body scroll */
+.modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;           /* keeps within viewport */
+  overflow: hidden;           /* header/footer won’t be pushed off-screen */
+}
+
+/* Sticky header/footer inside the modal */
+.modal-header,
+.modal-footer {
+  flex: 0 0 auto;
+  position: sticky;
+  z-index: 2;
+  background: #fff;
+}
+.modal-header { top: 0; gap:8px }
+.modal-footer { bottom: 0; box-shadow: 0 -4px 8px rgba(0,0,0,.04); }
+
+/* Scrollable middle */
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: .75rem;
+}
+
+/* Two-column area should not grow beyond the body */
+.onepane.two-col { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) { .onepane.two-col { grid-template-columns: 1fr; } }
+
+/* Cap large lists/dropzones so they don’t consume the whole body */
+.file-list, #importProgress, .drop {
+  max-height: 32vh;
+  overflow: auto;
+}
+
+/* Details/summary styling for click-to-expand */
+.ann-details { margin: 8px 0 12px; }
+.ann-summary {
+  display: block; cursor: pointer; font-weight: 600; padding: 6px 0;
+}
+.ann-summary::marker { content: ""; }
+.ann-summary::after { content: "▸"; float: right; transition: .15s ease; }
+.ann-details[open] .ann-summary::after { transform: rotate(90deg); }
+
+  /* layout */
+  .uploader-row{display:grid;grid-template-columns:2fr 1fr;gap:1rem}
+  @media(max-width:900px){.uploader-row{grid-template-columns:1fr}}
+  .drop{border:2px dashed #c9c9c9;border-radius:10px;padding:1rem;background:#fafafa;cursor:pointer}
+  .btn-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
+  .queue{border:1px solid #eee;border-radius:10px;padding:.5rem;background:#fff}
+  .queue-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem}
+  .file-list{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
+  .file-list li{display:flex;justify-content:space-between;gap:.5rem;padding:.25rem .375rem}
+  .file-list li:nth-child(odd){background:#fafafa}
+  .modal-footer{display:grid;gap:.5rem;align-items:center}
+  .progress-list{list-style:none;margin:0;padding:0}
+  .btn{padding:.45rem .8rem;border:1px solid #e3e3e3;background:#f7f7f7;border-radius:.375rem;cursor:pointer}
+  .btn-sm{padding:.25rem .5rem;font-size:.9rem}
+  .btn-primary{background:#0d6efd;border-color:#6c757d;color:#6c757d}
+  .btn-outline-primary{background:#fff;border-color:#6c757d;color:#6c757d}
+  .btn-outline-secondary{background:#fff;border-color:#6c757d;color:#6c757d}
+  .text-muted{color:#6c757d}
+  .ms-3{margin-left:1rem}
+  
+
+  .import-status {
+  margin-top: 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafafa;
+}
+.import-status__title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.import-status__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#importProgress li.ok  { color: #2e7d32; }  /* green */
+#importProgress li.err { color: #c62828; }  /* red   */
