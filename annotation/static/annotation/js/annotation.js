@@ -117,6 +117,24 @@ async function fetchAnnotationsById(imageId) {
     }
 }
 
+// ---- Seed image set from URL once ----
+(function initImageSet() {
+  const qs = new URLSearchParams(window.location.search);
+  const qsIds = qs.get('ids');            // from /annotate/<id>/?ids=1,2,3,...
+  if (qsIds) {
+    const arr = qsIds.split(',')
+      .map(s => parseInt(s, 10))
+      .filter(Number.isFinite);
+    if (arr.length) {
+      window.imageSet = arr;              // in-memory
+      try { localStorage.setItem('imageSet', JSON.stringify(arr)); } catch {}
+    }
+  } else if (!window.imageSet) {
+    // fallback: keep prior set if it exists
+    try { window.imageSet = JSON.parse(localStorage.getItem('imageSet') || '[]'); } catch { window.imageSet = []; }
+  }
+})();
+
 // ----- Bounding box color setting----- (refer to views.py)
 let classColors = {
     'ambulance': '#e6194B',        // Red
@@ -997,6 +1015,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 });
+
+// prefer ids from current URL; fallback to seeded window.imageSet/localStorage
+function getIdsCsv() {
+  const urlCsv = new URLSearchParams(window.location.search).get('ids');
+  if (urlCsv) return urlCsv;
+  if (Array.isArray(window.imageSet) && window.imageSet.length) return window.imageSet.join(',');
+  try {
+    const ls = JSON.parse(localStorage.getItem('imageSet') || '[]');
+    if (ls.length) return ls.join(',');
+  } catch {}
+  return '';
+}
+
+function withIds(urlPath) {
+  const idsCsv = getIdsCsv();
+  if (!idsCsv) return urlPath;
+  const u = new URL(urlPath, window.location.origin);
+  u.searchParams.set('ids', idsCsv);
+  return u.toString();
+}
 
 // ----- Auto Annotate Helpers-----
 async function autoAnnotate(imageId) {
