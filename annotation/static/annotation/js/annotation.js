@@ -95,6 +95,16 @@ function toPreviewBoxes(arr) {
     }));
 }
 
+// Helpers for models //
+function getCSRFToken() {
+  const m = document.cookie.match(/csrftoken=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+ 
+function getSelectedModel() {
+  return document.getElementById('model-select')?.value || 'yolov11n';
+}
+
 // Isolate annotation fetching from live preview loader (This is for thumbnail's ID directly)
 async function fetchAnnotationsById(imageId) {
     try {
@@ -116,6 +126,24 @@ async function fetchAnnotationsById(imageId) {
         return { annotations: [] };
     }
 }
+
+// ---- Seed image set from URL once ----
+(function initImageSet() {
+  const qs = new URLSearchParams(window.location.search);
+  const qsIds = qs.get('ids');            // from /annotate/<id>/?ids=1,2,3,...
+  if (qsIds) {
+    const arr = qsIds.split(',')
+      .map(s => parseInt(s, 10))
+      .filter(Number.isFinite);
+    if (arr.length) {
+      window.imageSet = arr;              // in-memory
+      try { localStorage.setItem('imageSet', JSON.stringify(arr)); } catch {}
+    }
+  } else if (!window.imageSet) {
+    // fallback: keep prior set if it exists
+    try { window.imageSet = JSON.parse(localStorage.getItem('imageSet') || '[]'); } catch { window.imageSet = []; }
+  }
+})();
 
 // ----- Bounding box color setting----- (refer to views.py)
 let classColors = {
@@ -790,91 +818,101 @@ container.addEventListener('wheel', (e) => {
 
 // -----Batch Auto Annotation-----
 async function batchAutoAnnotate() {
-    const ids = getBatchIds();
-    if (ids.length === 0) {
-        alert("No images in session to annotate.");
-        return;
-    }
+  const ids = getBatchIds();
+  if (ids.length === 0) {
+    alert("No images in session to annotate.");
+    return;
+  }
 
-    if (!confirm(`This will auto-annotate all ${ids.length} images and replace existing annotation in your session. Continue?`)) {
-        return;
-    }
+  if (!confirm(`This will auto-annotate all ${ids.length} images using "${getSelectedModel()}". Continue?`)) {
+    return;
+  }
 
-    const loader = document.getElementById('loader-overlay');
-    const loaderText = document.getElementById('loader-text');
-    const progressContainer = document.getElementById('progress-container');
-    const progressBar = document.getElementById('progress-bar');
-    
-    loader.style.display = 'flex';
-    progressContainer.style.display = 'flex';
-    progressBar.style.width = '0%';
+  const loader = document.getElementById('loader-overlay');
+  const loaderText = document.getElementById('loader-text');
+  const progressContainer = document.getElementById('progress-container');
+  const progressBar = document.getElementById('progress-bar');
 
-    window.__batchMode = true;
-    document.getElementById('live-preview')?.style.removeProperty('display'); 
+  loader.style.display = 'flex';
+  progressContainer.style.display = 'flex';
+  progressBar.style.width = '0%';
 
-    try {
-        for (let i = 0; i < ids.length; i++) {
-            const imageId = ids[i];
-            const progress = ((i + 1) / ids.length) * 100;
+  window.__batchMode = true;
+  document.getElementById('live-preview')?.style.removeProperty('display');
 
-            loaderText.textContent = `Processing image ${i + 1} of ${ids.length}...`;
-            progressBar.style.width = `${progress}%`;
+  let ok = 0, fail = 0;
 
-            const newAnnotations = await autoAnnotate(imageId);
+  try {
+    for (let i = 0; i < ids.length; i++) {
+      const imageId = ids[i];
+      const progress = Math.round(((i + 1) / ids.length) * 100);
 
-            const annotationsToSave = newAnnotations.map(ann => ({
-                x: ann.x,
-                y: ann.y,
-                width: ann.width,
-                height: ann.height,
-                label: ann.label,
-                color: ann.color,
-                source: 'auto' 
-            }));
+      loaderText.textContent = `Processing image ${i + 1} of ${ids.length}…`;
+      progressBar.style.width = `${progress}%`;
 
-            await saveAnnotations(imageId, annotationsToSave, { replace: true, overwrite: true });
+      try {
+        const newAnnotations = await autoAnnotate(imageId);
 
-            if (String(imageId) === String(window.imageId)) {
-                shapes = [];
-                shapes = shapes.concat(annotationsToSave.map(box => ({
-                    x: box.x, y: box.y, w: box.width, h: box.height,
-                    label: box.label, color: box.color, source: box.source
-                })));
+        const annotationsToSave = newAnnotations.map(ann => ({
+          x: ann.x,
+          y: ann.y,
+          width: ann.width,
+          height: ann.height,
+          label: ann.label,
+          color: ann.color,
+          source: 'auto'
+        }));
 
-                drawAll();
-                updateShapeList();
-                updateShapeList();
-                renderCountsCurrent();
-                await ensureSaved();
+        // Save WITHOUT replace/overwrite flags (append on backend)
+        await saveAnnotations(imageId, annotationsToSave);
 
-                // If user is looking at the ALL tab, keep totals fresh
-                if (document.querySelector('#c-all.counts-pane.active')) {
-                    requestAnimationFrame(renderCountsAll);
-                }
-            }
-            
-            // NEW: push one preview frame for this finished image (current or not)
-            if (typeof window.pushLivePreview === 'function') {
-                const boxes = toPreviewBoxes(annotationsToSave);
-                const imageUrl = getPreviewUrlForImage(imageId);
-                window.pushLivePreview({ imageUrl, boxes, itemId: imageId, ts: Date.now()});
-            }
+        // If this is the currently viewed image, append locally (no clearing)
+        if (String(imageId) === String(window.imageId)) {
+          shapes = (shapes || []).concat(annotationsToSave.map(box => ({
+            x: box.x, y: box.y, w: box.width, h: box.height,
+            label: box.label, color: box.color, source: box.source
+          })));
+
+          drawAll();
+          updateShapeList();
+          renderCountsCurrent();
+          await ensureSaved?.();
+
+          if (document.querySelector('#c-all.counts-pane.active')) {
+            requestAnimationFrame(renderCountsAll);
+          }
         }
-        loaderText.textContent = "Batch annotation complete!";
 
-    } catch (error) {
-        console.error("Batch annotation error:", error);
-        alert("An error occurred during batch processing. Check the console for details.");
-        loaderText.textContent = "An error occurred.";
-    } finally {
-        window.__batchMode = false;
+        // Push preview frame for this finished image
+        if (typeof window.pushLivePreview === 'function') {
+          const boxes = toPreviewBoxes(annotationsToSave);
+          const imageUrl = getPreviewUrlForImage(imageId);
+          window.pushLivePreview({ imageUrl, boxes, itemId: imageId, ts: Date.now() });
+        }
 
-        setTimeout(() => {
-            loader.style.display = 'none';
-            progressContainer.style.display = 'none';
-            loaderText.textContent = "Working on it..."; 
-        }, 2000);
+        ok++;
+      } catch (innerErr) {
+        console.warn("Auto-annotate failed for", imageId, innerErr);
+        fail++;
+        // Continue to next image
+      }
     }
+
+    loaderText.textContent = `Batch annotation complete. Success: ${ok}, Failed: ${fail}`;
+
+  } catch (error) {
+    console.error("Batch annotation error:", error);
+    alert(error.message || "An error occurred during batch processing.");
+    loaderText.textContent = "An error occurred.";
+  } finally {
+    window.__batchMode = false;
+
+    setTimeout(() => {
+      loader.style.display = 'none';
+      progressContainer.style.display = 'none';
+      loaderText.textContent = "Working on it...";
+    }, 1200);
+  }
 }
 
 
@@ -1036,6 +1074,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 });
 
+// prefer ids from current URL; fallback to seeded window.imageSet/localStorage
+function getIdsCsv() {
+  const urlCsv = new URLSearchParams(window.location.search).get('ids');
+  if (urlCsv) return urlCsv;
+  if (Array.isArray(window.imageSet) && window.imageSet.length) return window.imageSet.join(',');
+  try {
+    const ls = JSON.parse(localStorage.getItem('imageSet') || '[]');
+    if (ls.length) return ls.join(',');
+  } catch {}
+  return '';
+}
+
+function withIds(urlPath) {
+  const idsCsv = getIdsCsv();
+  if (!idsCsv) return urlPath;
+  const u = new URL(urlPath, window.location.origin);
+  u.searchParams.set('ids', idsCsv);
+  return u.toString();
+}
 document.addEventListener("DOMContentLoaded", () => {
   function adjustWorkspaceHeight() {
     const dock = document.getElementById("dock");
@@ -1055,20 +1112,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // ----- Auto Annotate Helpers-----
 async function autoAnnotate(imageId) {
-    const response = await fetch(`/auto-annotate/${imageId}/`, {
-        method: 'POST',
-        headers: {
-            "X-CSRFToken": getCookie("csrftoken")
-        },
-    });
+  const model = getSelectedModel();
+  const res = await fetch(`/auto-annotate/${encodeURIComponent(imageId)}/?model=${encodeURIComponent(model)}`, {
+    method: 'POST',
+    headers: { 'X-CSRFToken': getCSRFToken() },
+    credentials: 'same-origin'
+  });
 
-    if (!response.ok) {
-        const err = await response.text();
-        throw new Error(`Auto annotation failed for image ${imageId}: ${err}`);
-    }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error || `Auto-annotate failed (${res.status})`;
+    throw new Error(msg);
+  }
 
-    const data = await response.json();
-    return data.annotations;
+  // Accept either {annotations: [...]} or a raw array [...]
+  const anns = Array.isArray(data) ? data : (data.annotations || []);
+  return anns;
 }
 
 //-----Track Ids for multiple images-----
@@ -1134,63 +1193,58 @@ function toPayload(arr) {
   }));
 }
 
-// ----- Auto Annotate single image-----
+// ----- Auto Annotate single image  -----
 document.getElementById('auto-annotate-btn').addEventListener('click', async () => {
-    if (!window.imageId) {
-        alert("No image ID found. Please upload an image first.");
-        return;
+  if (!window.imageId) {
+    alert("No image ID found. Please upload an image first.");
+    return;
+  }
+
+  // Confirm merge
+  const ok = window.confirm("Auto-annotate will ADD new boxes to this image. Continue?");
+  if (!ok) return;
+
+  const loader = document.getElementById('loader-overlay');
+
+  try {
+    loader.style.display = 'flex';
+    document.getElementById('live-preview')?.style.setProperty('display', 'none');
+
+    const newAnnotations = await autoAnnotate(window.imageId);
+
+    const payload = toPayload(newAnnotations.map(box => ({
+      x: box.x, y: box.y,
+      width: box.width, height: box.height,
+      label: box.label,
+      color: box.color,
+      source: "auto",
+    })));
+
+    // Append new boxes to existing shapes
+    shapes = (shapes || []).concat(payload.map(b => ({
+      x: b.x, y: b.y, w: b.width, h: b.height,
+      label: b.label, color: b.color, source: b.source
+    })));
+
+    // Save merged annotations from current canvas state
+    await saveAnnotations(window.imageId, getAllAnnotationsFromCanvas());
+
+    drawAll();
+    updateShapeList();
+    saveHistoryState?.();
+    renderCountsCurrent();
+    if (document.querySelector('#c-all.counts-pane.active')) {
+      requestAnimationFrame(renderCountsAll);
     }
 
-    // Confirm overwrite for the current image
-    const ok = window.confirm(
-        "This will DELETE all existing annotations on this image and replace them with auto-generated boxes. Continue?"
-    );
-    if (!ok) return;
+  } catch (err) {
+    console.error("Auto annotation error:", err);
+    alert(err.message || "Failed to auto annotate.");
+  } finally {
+    loader.style.display = 'none';
+  }
+});
 
-    const loader = document.getElementById('loader-overlay');
-
-    try {
-        loader.style.display = 'flex';
-        document.getElementById('live-preview')?.style.setProperty('display', 'none');
-        
-        const newAnnotations = await autoAnnotate(window.imageId);
-
-        const payload = toPayload(newAnnotations.map(box => ({
-        x: box.x, y: box.y,
-        width: box.width, height: box.height,
-        label: box.label,
-        color: box.color,
-        source: "auto",
-        })));
-
-        
-        await saveAnnotations(window.imageId, payload, { replace: true, overwrite: true });
-
-
-        shapes = []; // clear existing
-        shapes = shapes.concat(payload.map(b => ({
-        x: b.x, y: b.y, w: b.width, h: b.height,
-        label: b.label,
-        color: b.color,       
-        source: b.source
-        })));
-
-        drawAll();
-        updateShapeList();
-        saveHistoryState?.();
-        renderCountsCurrent();
-        if (document.querySelector('#c-all.counts-pane.active')) {
-        requestAnimationFrame(renderCountsAll);
-        }
-
-
-    } catch (err) {
-        console.error("Auto annotation error:", err);
-        alert("Failed to auto annotate.");
-    } finally {
-        loader.style.display = 'none';
-    }
-    });
 
 document.getElementById('auto-annotate-all-btn').addEventListener('click', batchAutoAnnotate);
 
@@ -1221,19 +1275,18 @@ function getHandle(mouseX, mouseY, shape) {
     return null;
 }
 
-// -----Save annotations to backend----
+// -----Save annotations to backend -----
 async function saveAnnotations(imageId, annotations, opts = {}) {
   const {
-    replace   = false,   // when true: backend should delete existing boxes for this image_id, then save exactly these
-    overwrite = true,    // useful if your backend enforces locks/ownership; keep if you already support it
-    extra     = null,    // place for future fields (e.g., model name, confidence thresholds)
+    replace = false,  // when true: backend should delete existing boxes for this image_id, then save exactly these
+    extra   = null,   // place for future fields (e.g., model name, confidence thresholds)
   } = opts;
 
   const payload = {
     image_id: imageId,
     annotations: Array.isArray(annotations) ? annotations : [],
-    replace: replace ? true : false,
-    overwrite: overwrite ? true : false,
+    replace: !!replace
+    
   };
   if (extra && typeof extra === "object") Object.assign(payload, extra);
 
@@ -1257,7 +1310,6 @@ async function saveAnnotations(imageId, annotations, opts = {}) {
     throw new Error(`Failed to save annotations for image ${imageId} (${res.status}): ${detail}`);
   }
 
-  // Optional: consume JSON response for counts/ids
   let data = null;
   try { data = await res.json(); } catch {}
   return data; // may be null if backend returns no body

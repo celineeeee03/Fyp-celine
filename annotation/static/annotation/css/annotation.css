@@ -47,9 +47,47 @@ main {
 }
 
 #vehicle-class-container {
-    position: relative;
-    background: var(--bs-secondary) !important;
-    color: #565656 !important;
+  position: relative;
+  background: var(--bs-secondary) !important;
+  color: #000000 !important;
+  /* layout to match model container */
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+#vehicle-class-container .form-select.form-select-sm {
+  width: auto;
+  min-width: 190px;   
+  line-height: 1.5;   
+}
+
+
+#vehicle-class-container label {
+  margin: 0;
+}
+
+#model-select-container {
+  position: relative;
+  background: var(--bs-secondary) !important;
+  color: #000000 !important;
+
+  /* layout to match */
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  
+}
+
+#model-select-container .form-select.form-select-sm {
+  width: auto;
+  min-width: 190px;   
+  line-height: 1.5;
+}
+
+
+#model-select-container label {
+  margin: 0;
 }
 
 .status-dot {
