@@ -915,8 +915,9 @@ async function batchAutoAnnotate() {
   }
 }
 
-// ----Event listeners for buttons and everything-----
+
 document.addEventListener('DOMContentLoaded', async () => {
+    // === Load initial image and annotations ===
     loadImageAndAnnotations(); 
     const undoBtn = document.getElementById('undo-btn');
     const redoBtn = document.getElementById('redo-btn');
@@ -924,6 +925,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const nextBtn = document.getElementById('next-img');
     const prevBtn = document.getElementById('prev-img');
 
+    // === Undo / Redo / Reset ===
     if (undoBtn) undoBtn.addEventListener('click', async () => {
         undo();
         await ensureSaved();
@@ -938,27 +940,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         await ensureSaved();
     });
 
+    // === Image navigation tracking ===
     if (!localStorage.getItem('imageSet')) {
         localStorage.setItem('imageSet', JSON.stringify([window.imageId]));
     }
     try { updateCounter(await fetchIndex(window.imageId)); } catch {}
 
     if (location.pathname !== '/annotate/') {
-    history.replaceState({ imageId: window.imageId }, '', '/annotate/');
+        history.replaceState({ imageId: window.imageId }, '', '/annotate/');
     }
 
     window.imageSet = (JSON.parse(localStorage.getItem('imageSet') || '[]')).map(String);
-    // window.currentIndex = Math.max(0, window.imageSet.indexOf(String(window.imageId)));
     window.currentIndex = window.imageSet.findIndex(v => v === String(window.imageId));
+
     if (typeof renderDock === 'function') renderDock();
     if (typeof updateDockActive === 'function') updateDockActive();
 
-    // First render of the dock and highlight the active tile
-    if (typeof renderDock === 'function') 
-        renderDock();
-    if (typeof updateDockActive === 'function') 
-        updateDockActive();
-
+    // === Prev / Next Buttons ===
     if (nextBtn) nextBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         const meta = await fetchNeighbor('next');
@@ -973,11 +971,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (typeof updateDockActive === 'function') updateDockActive();
     });
 
+    // === Toolbar tools ===
     const bboxBtn = document.getElementById('tool-bbox');
     if (bboxBtn){
         bboxBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        setTool('bbox');
+            e.preventDefault();
+            setTool('bbox');
         });
     }
 
@@ -1012,7 +1011,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // keyboard support for cursor, undo and redo
+    // === Keyboard shortcuts ===
     document.addEventListener('keydown', async(e) => { 
         if (e.key === 'Escape') setTool('cursor'); 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){
@@ -1027,13 +1026,52 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    // Color pickers per class (optional)
+    // === Color pickers for each class ===
     document.querySelectorAll('.color-picker').forEach(picker => {
         picker.addEventListener('input', (e) => {
             const vehicleClass = e.target.getAttribute('data-class');
             classColors[vehicleClass] = e.target.value;
         });
     });
+
+        const viewAllBtn = document.getElementById("view-all-btn");
+        const galleryOverlay = document.getElementById("gallery-overlay");
+        const galleryGrid = document.getElementById("gallery-grid");
+        const closeGalleryBtn = document.getElementById("close-gallery-btn");
+
+        if (viewAllBtn && galleryOverlay && galleryGrid && closeGalleryBtn) {
+        viewAllBtn.addEventListener("click", async () => {
+            galleryOverlay.classList.add("open");
+            galleryGrid.innerHTML = "";
+
+            const ids = JSON.parse(localStorage.getItem("imageSet") || "[]");
+            if (!ids.length) {
+            galleryGrid.innerHTML = "<p>No uploaded images found.</p>";
+            return;
+            }
+
+            ids.forEach((id) => {
+            const img = document.createElement("img");
+            img.src = `/thumb/${id}/`;
+            img.alt = `Image ${id}`;
+            img.addEventListener("click", async () => {
+                await gotoImage(id);
+                galleryOverlay.classList.remove("open");
+            });
+            galleryGrid.appendChild(img);
+            });
+        });
+
+        closeGalleryBtn.addEventListener("click", () => {
+            galleryOverlay.classList.remove("open");
+        });
+
+        // Click outside content to close
+        galleryOverlay.addEventListener("click", (e) => {
+            // only close if you clicked the dim background, not an inner element
+            if (e.target === galleryOverlay) galleryOverlay.classList.remove("open");
+        });
+        }
 });
 
 // prefer ids from current URL; fallback to seeded window.imageSet/localStorage
@@ -1055,6 +1093,22 @@ function withIds(urlPath) {
   u.searchParams.set('ids', idsCsv);
   return u.toString();
 }
+document.addEventListener("DOMContentLoaded", () => {
+  function adjustWorkspaceHeight() {
+    const dock = document.getElementById("dock");
+    const workspace = document.querySelector(".workspace");
+    if (!dock || !workspace) return;
+
+    const dockHeight = dock.offsetHeight || 100;
+    const newHeight = `calc(100vh - ${dockHeight + 40}px)`; // 40px for top toolbar margin
+    workspace.style.height = newHeight;
+    workspace.style.overflow = "visible";
+  }
+
+  adjustWorkspaceHeight();
+  window.addEventListener("resize", adjustWorkspaceHeight);
+});
+
 
 // ----- Auto Annotate Helpers-----
 async function autoAnnotate(imageId) {

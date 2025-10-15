@@ -242,6 +242,18 @@
         </div> <!-- ======= End of Bottom Dock =======--> 
     </div> <!-- ======= End of Site Wrap =======-->
 
+    <div id="gallery-overlay" class="gallery-overlay">
+      <div class="gallery-header">
+        <h3>All Uploaded Images</h3>
+        <button id="close-gallery-btn" class="close-btn" title="Close">&times;</button>
+      </div>
+      <div id="gallery-grid"></div>
+    </div>
+
+    <button id="view-all-btn" title="View All Images">
+      <i class="bi bi-grid-3x3-gap"></i>
+    </button>
+
     <!-- Safe rendering of image_id -->
     <script>
       window.imageId = "{{ image_id }}";

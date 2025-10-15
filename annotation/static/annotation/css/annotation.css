@@ -1218,3 +1218,181 @@ main {
         /* Allows the workspace to fill the main area */
     }
 }
+
+.gallery-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.6); /* translucent white */
+  backdrop-filter: blur(12px);           /* frosted glass effect */
+  z-index: 2000;
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  padding: 20px 40px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.gallery-overlay.open {
+  display: flex;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Header layout */
+.gallery-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.2rem;
+}
+
+/* "X" Close Button */
+.close-btn {
+  background: #fff;
+  border: none;
+  border-radius: 50%;
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #565656;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.close-btn:hover {
+  background: #f8d7da;
+  color: #c1121f;
+  transform: scale(1.05);
+}
+
+/* Grid layout remains */
+#gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 15px;
+}
+
+#gallery-grid img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+#gallery-grid img:hover {
+  transform: scale(1.05);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
+}
+
+
+.dock {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1500;
+  background: #fff;
+  box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Let the main workspace fill available height, leaving room for dock */
+.site-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+main {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  height: calc(100vh - 160px); /* adjust this if dock height changes */
+}
+
+/* Keep canvas full height within workspace */
+.canvas-col {
+  height: 100%;
+  position: relative;
+}
+
+#stage {
+  height: 100%;
+  width: 100%;
+  position: relative;
+}
+
+/* Ensure images and canvas scale properly */
+#image-container, #image-to-annotate, #canvas {
+  max-height: 100%;
+  width: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.workspace {
+  position: relative;
+  width: 100%;
+  overflow: visible !important;
+}
+
+.canvas-col, #stage, #image-container {
+  height: 100%;
+  width: 100%;
+  position: relative;
+}
+
+#image-to-annotate, #canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+#view-all-btn {
+  position: fixed;
+  top: 80px;            /* below the toolbar */
+  right: 25px;
+  z-index: 2500;
+  background: #ffffff;
+  color: #565656;
+  border: 1px solid rgba(0,0,0,0.1);
+  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  box-shadow: 2px 3px 6px rgba(0,0,0,0.15);
+  font-size: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+}
+
+#view-all-btn:hover {
+  background: #f1f5ff;
+  color: #476EAE;
+  transform: scale(1.05);
+  box-shadow: 2px 4px 10px rgba(0,0,0,0.25);
+}
+
+.gallery-overlay.open ~ #view-all-btn {
+  display: none !important;
+}
