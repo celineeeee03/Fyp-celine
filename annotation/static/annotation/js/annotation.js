@@ -25,8 +25,7 @@ let imageScaleY = 1;
 let panning = false;
 let panStart = { x: 0, y: 0 };
 let currentTool = 'cursor';  
-let view = { scale: 1, panX: 0, panY: 0 };
-// Note: Hover is only for visual purpose; click-to-select (selectedShapeIndex) replaces hover-like-selection (highlightedIndex) 
+let view = { scale: 0.75, panX: 0, panY: 0 };
 let hoverIndex = -1;
 let selectedShapeIndex = -1;
 let isResizing = false;
@@ -1034,12 +1033,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-        const viewAllBtn = document.getElementById("view-all-btn");
-        const galleryOverlay = document.getElementById("gallery-overlay");
-        const galleryGrid = document.getElementById("gallery-grid");
-        const closeGalleryBtn = document.getElementById("close-gallery-btn");
+    // Gallery (new by Bryan)
+    const viewAllBtn = document.getElementById("view-all-btn");
+    const galleryOverlay = document.getElementById("gallery-overlay");
+    const galleryGrid = document.getElementById("gallery-grid");
+    const closeGalleryBtn = document.getElementById("close-gallery-btn");
 
-        if (viewAllBtn && galleryOverlay && galleryGrid && closeGalleryBtn) {
+    if (viewAllBtn && galleryOverlay && galleryGrid && closeGalleryBtn) {
         viewAllBtn.addEventListener("click", async () => {
             galleryOverlay.classList.add("open");
             galleryGrid.innerHTML = "";
@@ -1071,7 +1071,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // only close if you clicked the dim background, not an inner element
             if (e.target === galleryOverlay) galleryOverlay.classList.remove("open");
         });
-        }
+    }
 });
 
 // prefer ids from current URL; fallback to seeded window.imageSet/localStorage
