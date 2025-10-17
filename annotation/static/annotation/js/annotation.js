@@ -10,6 +10,9 @@ const handleSize = 8;
 const padding = 5;
 const minFontSize = 10;
 const maxFontSize = 20;
+const livePreviewSection = document.getElementById('live-preview');
+const originalLpParent = livePreviewSection ? livePreviewSection.parentElement : null;
+const galleryOverlay = document.getElementById("gallery-overlay");
 
 let startX = 0;
 let startY = 0;
@@ -914,6 +917,139 @@ async function batchAutoAnnotate() {
   }
 }
 
+function hexToRgba(hex, alpha = 1) {
+    if (!hex) return '';
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// Refactor Image list code into Gallery 
+async function renderGalleryGrid() {
+    const galleryGrid = document.getElementById("gallery-grid");
+    if (!galleryGrid) return;
+
+    galleryGrid.innerHTML = ""; // Clear previous content
+
+    const ids = JSON.parse(localStorage.getItem("imageSet") || "[]");
+    if (!ids.length) {
+        galleryGrid.innerHTML = "<p>No uploaded images found.</p>";
+        return;
+    }
+
+    // 1. Create an array of promises. Each promise will create one thumbnail element.
+    // This starts all network requests concurrently for maximum speed.
+    const thumbnailPromises = ids.map(async (id) => {
+        const thumbContainer = document.createElement('div');
+        thumbContainer.className = 'gallery-thumb-container';
+        thumbContainer.dataset.id = id;
+
+        thumbContainer.addEventListener("click", async () => {
+            await gotoImage(id);
+            galleryOverlay.classList.remove("open");
+        });
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'gallery-delete-btn';
+        deleteBtn.innerHTML = '&times;';
+        deleteBtn.title = 'Delete Image';
+        deleteBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await deleteImageFromSession(id);
+        });
+        
+        let visualElement;
+        try {
+            const previewData = await fetchAnnotationsById(id);
+            const hasAnnotations = previewData.annotations && previewData.annotations.length > 0;
+
+            if (hasAnnotations) {
+                // Create and draw on a canvas
+                const canvas = document.createElement('canvas');
+                canvas.className = 'gallery-visual';
+                const ctx = canvas.getContext('2d');
+                
+                const img = new Image();
+                img.crossOrigin = "anonymous";
+                img.src = `/thumb/${id}/`;
+
+                // Use a promise to wait for the image to load before drawing
+                await new Promise(resolve => img.onload = resolve);
+
+                // --- Drawing logic (Corrected from previous version) ---
+                const containerAspectRatio = 16 / 9;
+                const imageAspectRatio = img.naturalWidth / img.naturalHeight;
+                let sourceX = 0, sourceY = 0;
+                let sourceWidth = img.naturalWidth, sourceHeight = img.naturalHeight;
+
+                if (imageAspectRatio > containerAspectRatio) {
+                    sourceWidth = img.naturalHeight * containerAspectRatio;
+                    sourceX = (img.naturalWidth - sourceWidth) / 2;
+                } else if (imageAspectRatio < containerAspectRatio) {
+                    sourceHeight = img.naturalWidth / containerAspectRatio;
+                    sourceY = (img.naturalHeight - sourceHeight) / 2;
+                }
+                canvas.width = sourceWidth;
+                canvas.height = sourceHeight;
+                ctx.drawImage(img, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, sourceWidth, sourceHeight);
+
+                previewData.annotations.forEach(box => {
+                    const scaleX = img.naturalWidth / previewData.originalWidth;
+                    const scaleY = img.naturalHeight / previewData.originalHeight;
+                    const x = (box.x * scaleX) - sourceX, y = (box.y * scaleY) - sourceY;
+                    const w = box.width * scaleX, h = box.height * scaleY;
+                    if (x + w > 0 && x < canvas.width && y + h > 0 && y < canvas.height) {
+                         // ... (rest of the detailed drawing logic for boxes and labels)
+                        const color = box.color || '#22c55e';
+                        ctx.strokeStyle = color;
+                        ctx.fillStyle = hexToRgba(color, 0.15);
+                        ctx.lineWidth = 2;
+                        ctx.fillRect(x, y, w, h);
+                        ctx.strokeRect(x, y, w, h);
+
+                        if (box.label) {
+                            const fontSize = Math.max(8, Math.min(h * 0.5, 12));
+                            ctx.font = `bold ${fontSize}px Arial`;
+                            ctx.textBaseline = 'top';
+                            const label = box.label;
+                            const textWidth = ctx.measureText(label).width;
+                            const padding = 3;
+                            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                            ctx.fillRect(x, y, textWidth + padding * 2, fontSize + padding * 1.5);
+                            ctx.fillStyle = '#fff';
+                            ctx.fillText(label, x + padding, y + padding / 2);
+                        }
+                    }
+                });
+                visualElement = canvas;
+            }
+        } catch (error) {
+            console.warn(`Could not render thumbnail for image ${id}:`, error);
+        }
+
+        if (!visualElement) {
+            const img = document.createElement("img");
+            img.className = 'gallery-visual';
+            img.src = `/thumb/${id}/`;
+            img.alt = `Image ${id}`;
+            visualElement = img;
+        }
+
+        thumbContainer.appendChild(visualElement);
+        thumbContainer.appendChild(deleteBtn);
+        return thumbContainer; // The promise resolves with the finished element
+    });
+
+    // 2. Wait for all thumbnails to be created in memory.
+    const thumbElements = await Promise.all(thumbnailPromises);
+
+    // 3. Append them to the DOM in the correct order, all at once.
+    galleryGrid.append(...thumbElements);
+
+    // 4. Update the active state now that everything is rendered.
+    updateGalleryActiveState();
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
     // === Load initial image and annotations ===
@@ -1033,46 +1169,47 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    // Gallery (new by Bryan)
+    // Floating overlay collapsible Gallery (newly developed by Bryan to replace bottom dock image list)
+    // Declare variables 
     const viewAllBtn = document.getElementById("view-all-btn");
-    const galleryOverlay = document.getElementById("gallery-overlay");
     const galleryGrid = document.getElementById("gallery-grid");
     const closeGalleryBtn = document.getElementById("close-gallery-btn");
 
+    // This replaces the code block of the original code 
     if (viewAllBtn && galleryOverlay && galleryGrid && closeGalleryBtn) {
         viewAllBtn.addEventListener("click", async () => {
             galleryOverlay.classList.add("open");
-            galleryGrid.innerHTML = "";
-
-            const ids = JSON.parse(localStorage.getItem("imageSet") || "[]");
-            if (!ids.length) {
-            galleryGrid.innerHTML = "<p>No uploaded images found.</p>";
-            return;
-            }
-
-            ids.forEach((id) => {
-            const img = document.createElement("img");
-            img.src = `/thumb/${id}/`;
-            img.alt = `Image ${id}`;
-            img.addEventListener("click", async () => {
-                await gotoImage(id);
-                galleryOverlay.classList.remove("open");
-            });
-            galleryGrid.appendChild(img);
-            });
+            await renderGalleryGrid(); // Just call the new function
         });
 
         closeGalleryBtn.addEventListener("click", () => {
             galleryOverlay.classList.remove("open");
         });
 
-        // Click outside content to close
         galleryOverlay.addEventListener("click", (e) => {
-            // only close if you clicked the dim background, not an inner element
             if (e.target === galleryOverlay) galleryOverlay.classList.remove("open");
         });
     }
 });
+
+function updateGalleryActiveState() {
+    const galleryGrid = document.getElementById('gallery-grid');
+    // Don't do anything if the gallery isn't even rendered
+    if (!galleryGrid || !galleryGrid.children.length) return;
+
+    // 1. Remove active state from the previous item
+    const currentActive = galleryGrid.querySelector('.gallery-thumb-container[data-active="true"]');
+    if (currentActive) {
+        currentActive.removeAttribute('data-active');
+    }
+
+    // 2. Add active state to the new current item
+    const newActiveId = window.imageId;
+    const newActiveThumb = galleryGrid.querySelector(`.gallery-thumb-container[data-id="${newActiveId}"]`);
+    if (newActiveThumb) {
+        newActiveThumb.setAttribute('data-active', 'true');
+    }
+}
 
 // prefer ids from current URL; fallback to seeded window.imageSet/localStorage
 function getIdsCsv() {
@@ -1178,7 +1315,8 @@ async function gotoImage(newId, navMeta){
         const key = String(newId);
         window.currentIndex = window.imageSet.findIndex(v => String(v) === key);
         if (typeof window.updateDockActive === 'function') 
-            window.updateDockActive();
+            // window.updateDockActive();
+        updateGalleryActiveState();
     }  
 }
 
@@ -1450,253 +1588,257 @@ async function deleteImageFromSession(id) {
 
     // 4) Refresh UI, counter & dock
     try { updateCounter(await fetchIndex(window.imageId)); } catch {}
-    if (typeof window.renderDock === 'function') window.renderDock();
-    if (typeof window.updateDockActive === 'function') window.updateDockActive();
+    // if (typeof window.renderDock === 'function') window.renderDock();
+    // if (typeof window.updateDockActive === 'function') window.updateDockActive();
+    const galleryOverlay = document.getElementById("gallery-overlay");
+    if (galleryOverlay.classList.contains('open')) {
+        await renderGalleryGrid();
+    }
     return true;
 }
 
 window.deleteImageFromSession = deleteImageFromSession;
 
 // -----Bottom Dock controller-----
-(() => {
-    const dock = document.getElementById('dock');
-    if (!dock) return;
+// (() => {
+//     const dock = document.getElementById('dock');
+//     if (!dock) return;
 
-    const rail = document.getElementById('thumb-rail');
-    const toggleBtn = document.getElementById('dock-toggle');
-    const countEl = document.getElementById('dock-count');
+//     const rail = document.getElementById('thumb-rail');
+//     const toggleBtn = document.getElementById('dock-toggle');
+//     const countEl = document.getElementById('dock-count');
 
-    // ---- load persisted height/collapse ----
-    const h = +localStorage.getItem('dock.h');
-    if (h && h >= 20 && h <= 100) dock.style.setProperty('--dock-h', `${h}px`);
-    const collapsed = localStorage.getItem('dock.collapsed') === '1';
-    dock.dataset.collapsed = String(collapsed);
-    toggleBtn.setAttribute('aria-expanded', (!collapsed).toString());
+//     // ---- load persisted height/collapse ----
+//     const h = +localStorage.getItem('dock.h');
+//     if (h && h >= 20 && h <= 100) dock.style.setProperty('--dock-h', `${h}px`);
+//     const collapsed = localStorage.getItem('dock.collapsed') === '1';
+//     dock.dataset.collapsed = String(collapsed);
+//     toggleBtn.setAttribute('aria-expanded', (!collapsed).toString());
 
-    // ---- collapse/expand ----
-    toggleBtn.addEventListener('click', () => {
-        const newState = dock.dataset.collapsed !== 'true' ? 'true' : 'false';
-        dock.dataset.collapsed = newState;
-        localStorage.setItem('dock.collapsed', newState === 'true' ? '1' : '0');
-        toggleBtn.setAttribute('aria-expanded', (newState !== 'true').toString());
-    });
+//     // ---- collapse/expand ----
+//     toggleBtn.addEventListener('click', () => {
+//         const newState = dock.dataset.collapsed !== 'true' ? 'true' : 'false';
+//         dock.dataset.collapsed = newState;
+//         localStorage.setItem('dock.collapsed', newState === 'true' ? '1' : '0');
+//         toggleBtn.setAttribute('aria-expanded', (newState !== 'true').toString());
+//     });
 
-    // ---- Jump to an image by index in the current batch ----
-    window.gotoIndex = async function gotoIndex(idx) {
-    const ids = getBatchIds();
-    if (!ids.length) return;
+//     // ---- Jump to an image by index in the current batch ----
+//     window.gotoIndex = async function gotoIndex(idx) {
+//     const ids = getBatchIds();
+//     if (!ids.length) return;
 
-    const clamped = Math.max(0, Math.min(idx, ids.length - 1));
-    const targetId = ids[clamped];
+//     const clamped = Math.max(0, Math.min(idx, ids.length - 1));
+//     const targetId = ids[clamped];
 
-    // Update global index first so dock can highlight optimistically
-    window.currentIndex = clamped;
+//     // Update global index first so dock can highlight optimistically
+//     window.currentIndex = clamped;
 
-    // handles saving + loading
-    const meta = await fetchIndex(targetId);  // {index, total}
-    await gotoImage(targetId, meta);
+//     // handles saving + loading
+//     const meta = await fetchIndex(targetId);  // {index, total}
+//     await gotoImage(targetId, meta);
 
-    // Keep the dock in sync
-    if (typeof window.updateDockActive === 'function') window.updateDockActive();
-    };
+//     // Keep the dock in sync
+//     if (typeof window.updateDockActive === 'function') window.updateDockActive();
+//     };
 
-    // ---- thumbnail helpers ----
-    const THUMB_URL = (id) => `/thumb/${id}/`;  
-    const SELECT = (idx) => typeof gotoIndex === 'function' ? gotoIndex(idx) : null;
-    // const livePreviewCanvas = document.getElementById('lp-canvas'); 
-    const livePreviewSection = document.getElementById('live-preview');
-    const originalLpParent = livePreviewSection ? livePreviewSection.parentElement : null;
+//     // ---- thumbnail helpers ----
+//     const THUMB_URL = (id) => `/thumb/${id}/`;  
+//     const SELECT = (idx) => typeof gotoIndex === 'function' ? gotoIndex(idx) : null;
+//     // const livePreviewCanvas = document.getElementById('lp-canvas'); 
+//     const livePreviewSection = document.getElementById('live-preview');
+//     const originalLpParent = livePreviewSection ? livePreviewSection.parentElement : null;
 
-    // Borrowing functions from Live Preview 
-    function PREVIEW_IMAGE(id, boxes, imageUrl, imageWidth, imageHeight) {
-        // Create the fixed overlay/modal container and "borrow" canvas from Live Preview
-        const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:grid;place-items:center;padding:24px;';
-        const canvas = document.getElementById('lp-canvas'); 
+//     // Borrowing functions from Live Preview 
+//     function PREVIEW_IMAGE(id, boxes, imageUrl, imageWidth, imageHeight) {
+//         // Create the fixed overlay/modal container and "borrow" canvas from Live Preview
+//         const overlay = document.createElement('div');
+//         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:grid;place-items:center;padding:24px;';
+//         const canvas = document.getElementById('lp-canvas'); 
         
-        if (!canvas || !originalLpParent) {
-            console.error("Live Preview Canvas or its original parent not found. Cannot show preview.");
-            return;
-        }
+//         if (!canvas || !originalLpParent) {
+//             console.error("Live Preview Canvas or its original parent not found. Cannot show preview.");
+//             return;
+//         }
 
-        // Temporarily move the canvas into the new overlay
-        // NOTE: This automatically removes it from the #live-preview section.
-        overlay.append(canvas);
+//         // Temporarily move the canvas into the new overlay
+//         // NOTE: This automatically removes it from the #live-preview section.
+//         overlay.append(canvas);
         
-        // Temporarily set canvas styles for large modal view
-        const originalCanvasStyle = canvas.style.cssText;
-        canvas.style.cssText = 'max-width:90vw;max-height:85vh;border-radius:10px;display:block;background:#111;';
+//         // Temporarily set canvas styles for large modal view
+//         const originalCanvasStyle = canvas.style.cssText;
+//         canvas.style.cssText = 'max-width:90vw;max-height:85vh;border-radius:10px;display:block;background:#111;';
         
-        // Set up the close handler to restore the element
-        overlay.addEventListener('click', (e) => {
-            // Only close if clicking outside the canvas
-            if (canvas.contains(e.target)) return;
+//         // Set up the close handler to restore the element
+//         overlay.addEventListener('click', (e) => {
+//             // Only close if clicking outside the canvas
+//             if (canvas.contains(e.target)) return;
             
-            // Restore the canvas to its original parent (#live-preview section)
-            livePreviewSection.append(canvas); 
-            canvas.style.cssText = originalCanvasStyle; 
-            overlay.remove(); 
-        });
+//             // Restore the canvas to its original parent (#live-preview section)
+//             livePreviewSection.append(canvas); 
+//             canvas.style.cssText = originalCanvasStyle; 
+//             overlay.remove(); 
+//         });
 
-        // Append the overlay to the body
-        document.body.append(overlay); 
+//         // Append the overlay to the body
+//         document.body.append(overlay); 
         
-        if (typeof window.pushLivePreview === 'function') {
-            const boxesForPreview = toPreviewBoxes(boxes); 
+//         if (typeof window.pushLivePreview === 'function') {
+//             const boxesForPreview = toPreviewBoxes(boxes); 
             
-            // Push the new frame with a small delay to allow DOM layout 
-            window.pushLivePreview({ 
-                imageUrl: imageUrl, 
-                boxes: boxesForPreview,
-                itemId: id, 
-                ts: Date.now(),
-                imageWidth: imageWidth,
-                imageHeight: imageHeight
-            });
-        }
-    }
+//             // Push the new frame with a small delay to allow DOM layout 
+//             window.pushLivePreview({ 
+//                 imageUrl: imageUrl, 
+//                 boxes: boxesForPreview,
+//                 itemId: id, 
+//                 ts: Date.now(),
+//                 imageWidth: imageWidth,
+//                 imageHeight: imageHeight
+//             });
+//         }
+//     }
 
-    // ---- virtualization: lazy load with IntersectionObserver ----
-    const io = new IntersectionObserver((entries) => {
-        entries.forEach((en) => {
-        if (en.isIntersecting) {
-            const t = en.target;
-            const id = t.getAttribute('data-id');
-            const img = t.querySelector('img');
-            if (!img.getAttribute('src')) img.src = THUMB_URL(id);
-            io.unobserve(t);
-        }
-        });
-    }, { root: rail, rootMargin: '200px', threshold: 0.01 });
+//     // ---- virtualization: lazy load with IntersectionObserver ----
+//     const io = new IntersectionObserver((entries) => {
+//         entries.forEach((en) => {
+//         if (en.isIntersecting) {
+//             const t = en.target;
+//             const id = t.getAttribute('data-id');
+//             const img = t.querySelector('img');
+//             if (!img.getAttribute('src')) img.src = THUMB_URL(id);
+//             io.unobserve(t);
+//         }
+//         });
+//     }, { root: rail, rootMargin: '200px', threshold: 0.01 });
 
-    // ---- render the rail ----
-    window.renderDock = function renderDock() {
-        if (!Array.isArray(window.imageSet)) return;
-        const images = window.imageSet;
-        countEl.textContent = images.length;
+//     // ---- render the rail ----
+//     window.renderDock = function renderDock() {
+//         if (!Array.isArray(window.imageSet)) return;
+//         const images = window.imageSet;
+//         countEl.textContent = images.length;
         
 
-        rail.innerHTML = '';
-        images.forEach((id, idx) => {
-        const li = document.createElement('button');
-        li.type = 'button';
-        li.className = 'thumb';
-        li.setAttribute('data-id', id);
-        li.setAttribute('role', 'option');
-        li.setAttribute('aria-label', `Image ${idx + 1}`);
-        if (idx === window.currentIndex) li.dataset.active = 'true';
+//         rail.innerHTML = '';
+//         images.forEach((id, idx) => {
+//         const li = document.createElement('button');
+//         li.type = 'button';
+//         li.className = 'thumb';
+//         li.setAttribute('data-id', id);
+//         li.setAttribute('role', 'option');
+//         li.setAttribute('aria-label', `Image ${idx + 1}`);
+//         if (idx === window.currentIndex) li.dataset.active = 'true';
 
-        li.innerHTML = `
-            <img alt="">
-            <div class="opts">
-                <button class="opt prev"  type="button">Preview</button>
-                <button class="opt sel"   type="button">Select</button>
-                <button class="opt del"   type="button">Delete</button>
-            </div>
-        `;
+//         li.innerHTML = `
+//             <img alt="">
+//             <div class="opts">
+//                 <button class="opt prev"  type="button">Preview</button>
+//                 <button class="opt sel"   type="button">Select</button>
+//                 <button class="opt del"   type="button">Delete</button>
+//             </div>
+//         `;
 
-        li.querySelector('.opt.sel') .addEventListener('click', async (e) => { 
-            e.stopPropagation(); 
-            const currentActive = document.querySelector('.thumb[data-active="true"]');
-            if (currentActive) {
-                currentActive.removeAttribute('data-active');
-            }
-            SELECT(idx); 
-            li.dataset.active = 'true';
-        });
-        li.querySelector('.opt.prev').addEventListener('click', async (e) => { 
-            e.stopPropagation(); 
-            const previewData = await fetchAnnotationsById(id); 
-            const boxes = previewData.annotations.map(box => ({
-                x: box.x, 
-                y: box.y, 
-                w: box.width, 
-                h: box.height,
-                label: box.label, 
-                color: box.color 
-            }));
-            PREVIEW_IMAGE(id, boxes, previewData.imageUrl, previewData.originalWidth, previewData.originalHeight); 
-        });
-        // ---- delete image ----
-        li.querySelector('.opt.del').addEventListener('click', async (e) => {
-            e.stopPropagation();
-            await deleteImageFromSession(id); 
-            // Re-sync the in-memory list used by the dock and refresh the rail
-            window.imageSet = (JSON.parse(localStorage.getItem('imageSet') || '[]')).map(String);
-            if (typeof renderDock === 'function') renderDock();
-            if (typeof updateDockActive === 'function') updateDockActive();
-            await ensureSaved();
-        });
+//         li.querySelector('.opt.sel') .addEventListener('click', async (e) => { 
+//             e.stopPropagation(); 
+//             const currentActive = document.querySelector('.thumb[data-active="true"]');
+//             if (currentActive) {
+//                 currentActive.removeAttribute('data-active');
+//             }
+//             SELECT(idx); 
+//             li.dataset.active = 'true';
+//         });
+//         li.querySelector('.opt.prev').addEventListener('click', async (e) => { 
+//             e.stopPropagation(); 
+//             const previewData = await fetchAnnotationsById(id); 
+//             const boxes = previewData.annotations.map(box => ({
+//                 x: box.x, 
+//                 y: box.y, 
+//                 w: box.width, 
+//                 h: box.height,
+//                 label: box.label, 
+//                 color: box.color 
+//             }));
+//             PREVIEW_IMAGE(id, boxes, previewData.imageUrl, previewData.originalWidth, previewData.originalHeight); 
+//         });
+//         // ---- delete image ----
+//         li.querySelector('.opt.del').addEventListener('click', async (e) => {
+//             e.stopPropagation();
+//             await deleteImageFromSession(id); 
+//             // Re-sync the in-memory list used by the dock and refresh the rail
+//             window.imageSet = (JSON.parse(localStorage.getItem('imageSet') || '[]')).map(String);
+//             if (typeof renderDock === 'function') renderDock();
+//             if (typeof updateDockActive === 'function') updateDockActive();
+//             await ensureSaved();
+//         });
 
-        rail.appendChild(li);
-        io.observe(li);
-        });
-    };
+//         rail.appendChild(li);
+//         io.observe(li);
+//         });
+//     };
 
-    // wire paging behavior with smooth next/prev
-    window.updateDockActive = function updateDockActive() {
-        const kids = rail.children;
-        for (let i = 0; i < kids.length; i++) {
-        kids[i].toggleAttribute('data-active', i === window.currentIndex);
-        kids[i].setAttribute('aria-selected', i === window.currentIndex ? 'true' : 'false');
-        }
-        // keep current centered
-        const currentEl = rail.children[window.currentIndex];
-        if (currentEl) currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-    };
+//     // wire paging behavior with smooth next/prev
+//     window.updateDockActive = function updateDockActive() {
+//         const kids = rail.children;
+//         for (let i = 0; i < kids.length; i++) {
+//         kids[i].toggleAttribute('data-active', i === window.currentIndex);
+//         kids[i].setAttribute('aria-selected', i === window.currentIndex ? 'true' : 'false');
+//         }
+//         // keep current centered
+//         const currentEl = rail.children[window.currentIndex];
+//         if (currentEl) currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+//     };
 
-   (function initDockPaging(){
-        const rail = document.getElementById('thumb-rail');
-        if (!rail) return;
+//    (function initDockPaging(){
+//         const rail = document.getElementById('thumb-rail');
+//         if (!rail) return;
 
-        const prevBtn = document.getElementById('dock-prev');
-        const nextBtn = document.getElementById('dock-next');
+//         const prevBtn = document.getElementById('dock-prev');
+//         const nextBtn = document.getElementById('dock-next');
 
-        // How far to move per page (≈ visible width minus a little)
-        const pageSize = () => Math.max(120, Math.floor(rail.clientWidth * 0.9));
+//         // How far to move per page (≈ visible width minus a little)
+//         const pageSize = () => Math.max(120, Math.floor(rail.clientWidth * 0.9));
 
-        function page(direction){  // -1 = left, +1 = right
-            rail.scrollBy({ left: direction * pageSize(), behavior: 'smooth' });
-        }
+//         function page(direction){  // -1 = left, +1 = right
+//             rail.scrollBy({ left: direction * pageSize(), behavior: 'smooth' });
+//         }
 
-        function updatePagerDisabled(){
-            // Pad by 2px to avoid flicker at edges
-            const maxLeft = rail.scrollWidth - rail.clientWidth;
-            const left    = rail.scrollLeft;
-            prevBtn.disabled = left <= 2;
-            nextBtn.disabled = left >= maxLeft - 2;
-        }
+//         function updatePagerDisabled(){
+//             // Pad by 2px to avoid flicker at edges
+//             const maxLeft = rail.scrollWidth - rail.clientWidth;
+//             const left    = rail.scrollLeft;
+//             prevBtn.disabled = left <= 2;
+//             nextBtn.disabled = left >= maxLeft - 2;
+//         }
 
-        // Clicks
-        prevBtn.addEventListener('click', () => page(-1));
-        nextBtn.addEventListener('click', () => page(+1));
+//         // Clicks
+//         prevBtn.addEventListener('click', () => page(-1));
+//         nextBtn.addEventListener('click', () => page(+1));
 
-        // Keyboard when the rail has focus
-        rail.tabIndex = 0; 
-        rail.addEventListener('keydown', (e) => {
-            if (e.key === 'ArrowLeft')  { e.preventDefault(); page(-1); }
-            if (e.key === 'ArrowRight') { e.preventDefault(); page(+1); }
-            if (e.key === 'Home')       { e.preventDefault(); rail.scrollTo({left: 0, behavior:'smooth'}); }
-            if (e.key === 'End')        { e.preventDefault(); rail.scrollTo({left: rail.scrollWidth, behavior:'smooth'}); }
-        });
+//         // Keyboard when the rail has focus
+//         rail.tabIndex = 0; 
+//         rail.addEventListener('keydown', (e) => {
+//             if (e.key === 'ArrowLeft')  { e.preventDefault(); page(-1); }
+//             if (e.key === 'ArrowRight') { e.preventDefault(); page(+1); }
+//             if (e.key === 'Home')       { e.preventDefault(); rail.scrollTo({left: 0, behavior:'smooth'}); }
+//             if (e.key === 'End')        { e.preventDefault(); rail.scrollTo({left: rail.scrollWidth, behavior:'smooth'}); }
+//         });
 
-        // Keep the disabled state correct
-        rail.addEventListener('scroll', updatePagerDisabled, { passive:true });
-        window.addEventListener('resize', () => {
-            // Snap to nearest page after big resizes
-            const newLeft = Math.round(rail.scrollLeft / pageSize()) * pageSize();
-            rail.scrollTo({ left: newLeft });
-            updatePagerDisabled();
-        });
+//         // Keep the disabled state correct
+//         rail.addEventListener('scroll', updatePagerDisabled, { passive:true });
+//         window.addEventListener('resize', () => {
+//             // Snap to nearest page after big resizes
+//             const newLeft = Math.round(rail.scrollLeft / pageSize()) * pageSize();
+//             rail.scrollTo({ left: newLeft });
+//             updatePagerDisabled();
+//         });
 
-        // Initial state (after first render)
-        // requestAnimationFrame(updatePagerDisabled);
-        window._updateDockPager = () => updatePagerDisabled();
-        requestAnimationFrame(() => window._updateDockPager?.());
-    })();
+//         // Initial state (after first render)
+//         // requestAnimationFrame(updatePagerDisabled);
+//         window._updateDockPager = () => updatePagerDisabled();
+//         requestAnimationFrame(() => window._updateDockPager?.());
+//     })();
 
-    if (Array.isArray(window.imageSet)) renderDock();
-})();
+//     if (Array.isArray(window.imageSet)) renderDock();
+// })();
 
 // ----- Class Counts helpers -----
 function countsFor(shapes) {
