@@ -1154,10 +1154,10 @@ main {
 }
 
 #view-all-btn {
-    position: fixed;
+    position: absolute;
     top: 80px;
-    /* below the toolbar */
-    right: 25px;
+    /* right: 25px; */
+    left: calc(100% - 52px - 25px);
     z-index: 2500;
     background: #ffffff;
     color: #565656;

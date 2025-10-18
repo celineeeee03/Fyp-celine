@@ -222,26 +222,12 @@
             </div>  
           </div>
         </div> 
-        <!-- ======= Bottom Dock: Images in Session ======= -->
-        {% comment %} <div id="dock" class="dock" data-collapsed="false" aria-label="Images in session">
-          <div class="dock-header">
-            <button id="dock-toggle" class="dock-toggle" aria-expanded="true" title="Collapse/Expand">
-              <span class="chev" aria-hidden="true"><i class="bi bi-chevron-double-up"></i></span>
-              <span class="label">Images</span>
-            </button>
-            <div class="dock-meta">
-              <span id="dock-count">0</span>
-            </div>
-          </div>
-          <div class="dock-body">
-            <!-- Horizontal rail (virtualized & lazy) -->
-            <div id="thumb-rail" class="thumb-rail" role="listbox" tabindex="0" aria-label="Session thumbnails"></div>
-            <button id="dock-prev" class="dock-pager" aria-label="Previous page" type="button">‹</button>
-            <button id="dock-next" class="dock-pager" aria-label="Next page"     type="button">›</button>
-          </div>
-        </div> <!-- ======= End of Bottom Dock =======-->  {% endcomment %}
     </div> <!-- ======= End of Site Wrap =======-->
 
+    <!-- ======= Draggable Gallery =======-->
+    <button id="view-all-btn" title="View All Images">
+      <i class="bi bi-grid-3x3-gap"></i>
+    </button>
     <div id="gallery-overlay" class="gallery-overlay">
       <div class="gallery-header">
         <h3>All Uploaded Images</h3>
@@ -249,10 +235,7 @@
       </div>
       <div id="gallery-grid"></div>
     </div>
-
-    <button id="view-all-btn" title="View All Images">
-      <i class="bi bi-grid-3x3-gap"></i>
-    </button>
+     <!-- ======= End of Draggable Gallery =======-->
 
     <!-- Safe rendering of image_id -->
     <script>

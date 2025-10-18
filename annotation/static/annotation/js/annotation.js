@@ -917,6 +917,44 @@ async function batchAutoAnnotate() {
   }
 }
 
+
+// Helper for Draggable view-all-btn gallery (from W3School)
+function dragElement(elmnt) {
+    var pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+    elmnt.onmousedown = dragMouseDown;
+    
+    function dragMouseDown(e) {
+    e = e || window.event;
+    e.preventDefault();
+    // get the mouse cursor position at startup:
+    pos3 = e.clientX;
+    pos4 = e.clientY;
+    document.onmouseup = closeDragElement;
+    // call a function whenever the cursor moves:
+    document.onmousemove = elementDrag;
+  }
+
+  function elementDrag(e) {
+    e = e || window.event;
+    e.preventDefault();
+    // calculate the new cursor position:
+    pos1 = pos3 - e.clientX;
+    pos2 = pos4 - e.clientY;
+    pos3 = e.clientX;
+    pos4 = e.clientY;
+    // set the element's new position:
+    elmnt.style.top = (elmnt.offsetTop - pos2) + "px";
+    elmnt.style.left = (elmnt.offsetLeft - pos1) + "px";
+  }
+
+  function closeDragElement() {
+    // stop moving when mouse button is released:
+    document.onmouseup = null;
+    document.onmousemove = null;
+  }
+}
+
+
 function hexToRgba(hex, alpha = 1) {
     if (!hex) return '';
     const r = parseInt(hex.slice(1, 3), 16);
@@ -1175,9 +1213,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const galleryGrid = document.getElementById("gallery-grid");
     const closeGalleryBtn = document.getElementById("close-gallery-btn");
 
+    dragElement(viewAllBtn);
+
     // This replaces the code block of the original code 
+    // (double click to prevent accidentally open the gallery while drag around the viewAllButton)
     if (viewAllBtn && galleryOverlay && galleryGrid && closeGalleryBtn) {
-        viewAllBtn.addEventListener("click", async () => {
+        viewAllBtn.addEventListener("dblclick", async () => {
             galleryOverlay.classList.add("open");
             await renderGalleryGrid(); // Just call the new function
         });
