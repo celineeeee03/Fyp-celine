@@ -43,27 +43,27 @@ CLASSES = [
 ]
 CLASS_TO_ID = {name: i for i, name in enumerate(CLASSES)}
 COLOR_OVERRIDES = {
-    'ambulance': '#e6194B',
-    'army vehicle': '#3cb44b',
-    'auto rickshaw': '#0000FF',
-    'bicycle': '#FFA500',
-    'bus': '#911eb4',
-    'car': '#00CCCC',
-    'garbagevan': '#FFD700',
-    'human hauler': '#9A6324',
-    'minibus': '#893F45',
-    'minivan': '#008080',
-    'motorbike': '#C54B8C',
-    'pickup': '#997A8D',
-    'policecar': '#4169E1',
-    'rickshaw': '#BCB88A',
-    'scooter': '#702963',
-    'suv': '#013220',
-    'taxi': '#FDEE00',
-    'three wheelers -CNG-': '#808000',
-    'truck': '#8B0000',
-    'van': '#4682B4',
-    'wheelbarrow': '#708090',
+    'ambulance': '#E63946',
+    'army vehicle': '#3366FF',
+    'auto rickshaw': '#2ECC71',
+    'bicycle': '#FFB300',
+    'bus': '#D81B60',
+    'car': '#00ACC1',
+    'garbagevan': '#FB8C00',
+    'human hauler': '#8E24AA',
+    'minibus': '#42A5F5',
+    'minivan': '#9CCC65',
+    'motorbike': '#FF7043',
+    'pickup': '#AEEA00',
+    'policecar': '#4682B4',
+    'rickshaw': '#FFD54F',
+    'scooter': '#607D8B',
+    'suv': '#B388FF',
+    'taxi': '#4DD0E1',
+    'three wheelers -CNG-': '#EF5350',
+    'truck': '#E76F51',
+    'van': '#7CB342',
+    'wheelbarrow': '#1565C0',
 }
 
 LABEL_ALIASES = {
@@ -223,6 +223,12 @@ class ImageNavAPIView(APIView):
 
 
 #----------------Annotation----------------------------------#
+def get_class_colors(request):
+    """
+    API endpoint to provide the predefined class colors to the frontend.
+    """
+    return JsonResponse(COLOR_OVERRIDES)
+
 class SaveAnnotationAPIView(APIView):
     permission_classes = [AllowAny]
 
@@ -249,8 +255,11 @@ class SaveAnnotationAPIView(APIView):
                 new_rows.append(Annotation(
                     image=image,
                     x=a['x'], y=a['y'],
-                    width=a['width'], height=a['height'],
-                    label=a['label'], source=a['source'],
+                    width=a['width'], 
+                    height=a['height'],
+                    label=a['label'], 
+                    source=a['source'],
+                    color=a.get('color')
                 ))
             if new_rows:
                 Annotation.objects.bulk_create(new_rows)
@@ -277,6 +286,7 @@ class GetAnnotationsAPIView(APIView):
                         "width": ann.width,
                         "height": ann.height,
                         "label": ann.label,
+                        "color": ann.color,
                     }
                     for ann in annotations
                 ]

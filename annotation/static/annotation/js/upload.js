@@ -63,10 +63,6 @@ const closeBtn  = document.getElementById('dmCloseBtn');
 const cancelBtn = document.getElementById('dmCancelBtn');
 
 
-
-
-
-
 // state
 const activeUploads = new Map();     
 const blobUrlById = new Map();                           
@@ -110,7 +106,7 @@ const state = {
       imgQueue.innerHTML = '';
       state.images.forEach(f => {
         const li = document.createElement('li');
-        li.innerHTML = `<span>${icon(f.name)} ${f.webkitRelativePath||f.name}</span><span>${bytes(f.size||0)}</span>`;
+        li.innerHTML = `<span><i class="bi bi-file-earmark-image-fill"></i> ${safeName(f)}</span><span>${bytes(f.size||0)}</span>`;
         imgQueue.appendChild(li);
       });
     }
@@ -124,7 +120,7 @@ const state = {
       if (state.coco) staged.push(state.coco);
       staged.forEach(f => {
         const li = document.createElement('li');
-        li.innerHTML = `<span>${icon(f.name)} ${f.webkitRelativePath||f.name}</span><span>${bytes(f.size||0)}</span>`;
+        li.innerHTML = `<span><i class="bi bi-file-earmark-text-fill"></i> ${safeName(f)}</span><span>${bytes(f.size||0)}</span>`;
         annQueue.appendChild(li);
       });
       if (annSummary) annSummary.textContent = `${staged.length} item(s) • ${bytes(sumSize(staged))}`;
@@ -247,11 +243,6 @@ function flagsToFD(fd = new FormData()) {
   }
 
 
-
-
-
-
-
 // ---------- Progress area ----------
 // create/update a row in progress_area
 function upsertProgressRow({ fileId, name, percent = 0, size = "", error = false, phase = null, previewUrl = null }) {
@@ -348,9 +339,6 @@ async function queueFiles(files) {
 }
 
 
-
-
-
 document.addEventListener('DOMContentLoaded', () => {
   // Modal open/close
   const modal     = document.getElementById('datasetModal');
@@ -385,7 +373,6 @@ document.addEventListener('DOMContentLoaded', () => {
   cancelBtn?.addEventListener('click', closeModal);
 
 
-
 // Show the choice modal when clicking the drop area
 dropArea.addEventListener("click", (e) => {
   e.preventDefault();
@@ -396,8 +383,6 @@ dropArea.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !preUploadModal.hidden) closePreUploadModal();
 });
-
-
 
   pickImgFilesBtn?.addEventListener('click', () => imgFilesInput?.click());
   pickImgFolderBtn?.addEventListener('click', () => imgFolderInput?.click());
@@ -655,7 +640,6 @@ async function handleCancelOrClose(ev) {
     cleaningUp = false;
   }
 }
-
 
 closeBtn?.addEventListener('click', handleCancelOrClose);
 cancelBtn?.addEventListener('click', handleCancelOrClose);

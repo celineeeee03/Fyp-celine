@@ -27,6 +27,7 @@ urlpatterns = [
     path('images/<int:image_id>/delete/', views.delete_image, name='delete_image'),
     path('auto-annotate/', AutoAnnotateAPIView.as_view(), name='auto-annotate'),  # will now call save-annotations inside
     path('auto-annotate/<int:image_id>/', AutoAnnotateAPIView.as_view(), name='auto-annotate-existing'),
+    path('api/get-class-colors/', views.get_class_colors, name='get_class_colors'),
     path("export/yolo/zip/", ExportYOLOZipAPIView.as_view(), name="export-yolo-zip"),
     path("export/coco/zip/", ExportCOCOZipAPIView.as_view(), name="export-coco-zip"),
     path("cleanup-session/", CleanupSessionAPIView.as_view(), name="cleanup-session"),

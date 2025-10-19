@@ -61,10 +61,9 @@
   <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
 
     <!-- Header (sticky) -->
-    <div class="modal-header">
-      <button type="button" class="btn-close" id="dmCloseBtn" aria-label="Close"></button>
-      <h2 id="modalTitle" class="modal-title"> Upload dataset</h2>
-      
+    <div class="modal-header justify-content-between mb-2">
+      <h1 id="modalTitle" class="modal-title">Upload dataset</h1>
+      <button type="button" class="btn-outline-danger" id="dmCloseBtn" aria-label="Close"><i class="bi bi-x-lg fs-4"></i></button>
     </div>
 
     <!-- Body (scrolls) -->
@@ -80,11 +79,11 @@
         <!-- Images -->
         <section aria-labelledby="images-h" class="card">
           <h3 id="images-h">Images</h3>
-          <p class="text-muted">Drop files or a folder. Supported: JPG/PNG</p>
+          <p class="text-muted">Drop files or a folder. Supported formats: JPG/PNG</p>
 
           <div class="drop" id="imgDrop" tabindex="0" aria-label="Drop images here">
             <p>Drop here, or</p>
-            <div class="btn-row">
+            <div class="btn-row my-centered-div d-block mx-auto">
               <button type="button" class="btn btn-outline-primary" id="pickImgFilesBtn">Choose image(s)</button>
               <button type="button" class="btn btn-outline-secondary" id="pickImgFolderBtn">Choose folder</button>
             </div>
@@ -133,8 +132,8 @@
     <div class="modal-footer">
       <ul id="dmProgress" class="progress-list" aria-live="polite"></ul>
       <div class="btn-right">
-        <button type="button" class="btn btn-secondary" id="dmCancelBtn">Cancel</button>
-        <button type="button" class="btn btn-primary" id="dmUploadBtn">Upload</button>
+        <button type="button" class="btn btn-secondary text-danger" id="dmCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-primary text-success" id="dmUploadBtn">Upload</button>
       </div>
     </div>
 
