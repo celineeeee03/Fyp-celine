@@ -156,27 +156,27 @@ async function fetchAnnotationsById(imageId) {
 
 // ----- Bounding box color setting----- (refer to views.py)
 let classColors = {
-    'ambulance': '#e6194B',        // Red
-    'army vehicle': '#3cb44b',     // Green
-    'auto rickshaw': '#0000FF',    // Blue
-    'bicycle': '#FFA500',          // Orange
-    'bus': '#911eb4',              // Purple
-    'car': '#00CCCC',              // Dark Turquoise
-    'garbagevan': '#FFD700',       // Gold
-    'human hauler': '#9A6324',     // Brown
-    'minibus': '#893F45',          // Cordovan
-    'minivan': '#008080',          // Teal
-    'motorbike': '#C54B8C',        // Mulberry
-    'pickup': '#997A8D',           // Mountbatten pink 
-    'policecar': '#4169E1',        // Royal Blue
-    'rickshaw': '#BCB88A',         // Sage
-    'scooter': '#702963',          // Byzantium
-    'suv': '#013220',              // Dark Green
-    'taxi': '#FDEE00',             // Yellow
-    'three wheelers -CNG-': '#808000', // Olive
-    'truck': '#8B0000',            // Dark Red
-    'van': '#4682B4',              // Steel Blue
-    'wheelbarrow': '#708090'    // Slate Gray
+    'ambulance': '#E63946',        
+    'army vehicle': '#3366FF',     
+    'auto rickshaw': '#2ECC71',    
+    'bicycle': '#FFB300',          
+    'bus': '#D81B60',              
+    'car': '#00ACC1',              
+    'garbagevan': '#FB8C00',       
+    'human hauler': '#8E24AA',   
+    'minibus': '#42A5F5',          
+    'minivan': '#9CCC65',        
+    'motorbike': '#FF7043',        
+    'pickup': '#AEEA00',          
+    'policecar': '#4682B4',       
+    'rickshaw': '#FFD54F',         
+    'scooter': '#607D8B',        
+    'suv': '#B388FF',            
+    'taxi': '#4DD0E1',             
+    'three wheelers -CNG-': '#EF5350', 
+    'truck': '#E76F51',           
+    'van': '#7CB342',            
+    'wheelbarrow': '#1565C0'    
 };
 
 const colorPicker = document.getElementById('color-picker');
