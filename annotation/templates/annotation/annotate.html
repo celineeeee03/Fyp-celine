@@ -100,13 +100,15 @@
             </div>
           
             <div id="vehicle-class-container" class="d-flex align-items-center gap-2 px-2 py-1 rounded-2">
-              <label for="vehicle-class" class="mb-0"><small>Vehicle Class:</small></label>
-              <select id="vehicle-class" class="form-select form-select-sm" >
-                <option value="Car">Car</option>
-                <option value="Bus">Bus</option>
-                <option value="Motorcycle">Motorcycle</option>
-                <option value="Truck">Truck</option>
-              </select>
+              <label for="vehicle-class-select" class="mb-0"><small>Vehicle Class:</small></label>
+              
+              <select id="vehicle-class-select" class="form-select form-select-sm"></select>
+              <input type="text" id="vehicle-class-other" class="form-control form-control-sm" style="display: none;" placeholder="Enter new class...">
+              
+              <div id="color-picker-wrapper" style="display: none;">
+                <label for="vehicle-class-color-picker" id="color-picker-label" title="Choose color for new class"></label>
+                <input type="color" id="vehicle-class-color-picker" value="#FF5733">
+              </div>
             </div>
           </div>
 
@@ -225,7 +227,7 @@
     </div> <!-- ======= End of Site Wrap =======-->
 
     <!-- ======= Draggable Gallery =======-->
-    <button id="view-all-btn" title="View All Images">
+    <button id="view-all-btn" title=" Double Click to View All Images">
       <i class="bi bi-grid-3x3-gap"></i>
     </button>
     <div id="gallery-overlay" class="gallery-overlay">

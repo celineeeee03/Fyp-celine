@@ -31,13 +31,14 @@ class UploadedImage(models.Model):
 class Annotation(models.Model):
     image = models.ForeignKey(UploadedImage, on_delete=models.CASCADE, related_name='annotations')
     
-    # store bouding box coordinates 
+    # store bounding box coordinates 
     x = models.FloatField()
     y = models.FloatField()
     width = models.FloatField()
     height = models.FloatField()
     label = models.CharField(max_length=100)
     source = models.CharField(max_length=20, default="manual")  # 'manual' or 'auto'
+    color = models.CharField(max_length=7, blank=True, null=True, help_text="Hex color code, e.g., #FF0000")
 
 
 

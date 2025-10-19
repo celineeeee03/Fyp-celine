@@ -13,6 +13,11 @@ const maxFontSize = 20;
 const livePreviewSection = document.getElementById('live-preview');
 const originalLpParent = livePreviewSection ? livePreviewSection.parentElement : null;
 const galleryOverlay = document.getElementById("gallery-overlay");
+const vehicleClassSelect = document.getElementById('vehicle-class-select');
+const vehicleClassOther = document.getElementById('vehicle-class-other');
+const colorPickerWrapper = document.getElementById('color-picker-wrapper');
+const vehicleClassColorPicker = document.getElementById('vehicle-class-color-picker');
+
 
 let startX = 0;
 let startY = 0;
@@ -34,6 +39,8 @@ let selectedShapeIndex = -1;
 let isResizing = false;
 let isMoving = false;
 let resizeHandle = ''; 
+let predefinedClassColors = {};
+let customClasses = {};
 
 
 // -----Helpers to set up tools on the sidebar-----
@@ -181,6 +188,63 @@ if (colorPicker) {
     });
 }
 
+// Helper function to get the current class and color
+function getCurrentClassInfo() {
+    const selectedValue = vehicleClassSelect.value;
+    if (selectedValue === 'other') {
+        const customLabel = vehicleClassOther.value.trim().toLowerCase();
+        if (!customLabel) return null; // No custom label entered
+        
+        const color = customClasses[customLabel] || vehicleClassColorPicker.value;
+        return { label: customLabel, color: color, isNew: !customClasses[customLabel] };
+    }
+    
+    const label = selectedValue;
+    return { label: label, color: predefinedClassColors[label], isNew: false };
+}
+
+// Helper function to manage the UI state
+function setupClassInputHandler() {
+    vehicleClassSelect.addEventListener('change', () => {
+        const isOther = vehicleClassSelect.value === 'other';
+        vehicleClassOther.style.display = isOther ? 'block' : 'none';
+        if (isOther) {
+            vehicleClassOther.focus();
+            // Show color picker only if text is entered for a *new* class
+            const currentClass = vehicleClassOther.value.trim().toLowerCase();
+            const showColorPicker = currentClass && !predefinedClassColors[currentClass] && !customClasses[currentClass];
+            colorPickerWrapper.style.display = showColorPicker ? 'flex' : 'none';
+        } else {
+            colorPickerWrapper.style.display = 'none';
+        }
+    });
+
+    vehicleClassOther.addEventListener('input', () => {
+        const currentClass = vehicleClassOther.value.trim().toLowerCase();
+        // Show color picker if user is typing a class we don't recognize
+        const showColorPicker = currentClass && !predefinedClassColors[currentClass] && !customClasses[currentClass];
+        colorPickerWrapper.style.display = showColorPicker ? 'flex' : 'none';
+    });
+}
+
+
+// Add a new custom class to the dropdown dynamically
+function addNewCustomClass(label, color) {
+    if (customClasses[label]) return; // Already exists
+
+    customClasses[label] = color;
+    let optgroup = vehicleClassSelect.querySelector('optgroup[label="Custom Classes"]');
+    if (!optgroup) {
+        optgroup = document.createElement('optgroup');
+        optgroup.label = "Custom Classes";
+        vehicleClassSelect.appendChild(optgroup);
+    }
+    const option = document.createElement('option');
+    option.value = label;
+    option.textContent = label.charAt(0).toUpperCase() + label.slice(1); // Capitalize
+    optgroup.appendChild(option);
+}
+
 // -----Load image and annotations from backend-----
 async function loadImageAndAnnotations() {
     try {
@@ -259,6 +323,17 @@ canvas.addEventListener('mousedown', (e) => {
 
     // Allow manual bounding box drawing by clicking on the bbox icon
     if (currentTool === 'bbox') {
+        const classInfo = getCurrentClassInfo();
+        if (!classInfo) {
+            alert("Please select or enter a vehicle class before drawing.");
+            return;
+        }
+
+        // If it's a new custom class, add it to our lists
+        if (classInfo.isNew) {
+            addNewCustomClass(classInfo.label, classInfo.color);
+        }
+
         drawing = true;
     
         const rect = canvas.getBoundingClientRect();
@@ -268,15 +343,13 @@ canvas.addEventListener('mousedown', (e) => {
         const canvasClickX = (e.clientX - rect.left) * scaleX - canvasOffsetX;
         const canvasClickY = (e.clientY - rect.top) * scaleY - canvasOffsetY;
     
-        // Convert to original image coordinates by dividing by the scale
         startX = canvasClickX / imageScaleX;
         startY = canvasClickY / imageScaleY;
     
-        const selectedClass = document.getElementById('vehicle-class').value;
         shapes.push({
             x: startX, y: startY, w: 0, h: 0,
-            label: selectedClass, 
-            color: (classColors[selectedClass?.toLowerCase()] || currentColor),
+            label: classInfo.label, 
+            color: classInfo.color,
             source: "manual"
         });
         return;
@@ -561,12 +634,24 @@ canvas.addEventListener('click', async (e) => {
     const h = s.h * imageScaleY;
     const fs = Math.max(minFontSize, Math.min(h * 0.2, maxFontSize));
     const r  = fs / 1.5;
-    const bx = x + w - (r / 2);
-    const by = y - (r / 2);
+    const bx = x + w;
+    const by = y;
+    const distance = Math.hypot(canvasMouseX - bx, canvasMouseY - by);
+    const radius = r / 2;
+    const hitDelete = distance <= radius;
 
-    const hitDelete = Math.hypot(canvasMouseX - bx, canvasMouseY - by) <= (r / 2);
+    // --- DEBUGGING LOGS ---
+    console.clear(); // Clears old logs to keep it clean
+    console.log("%c--- Click Debug ---", "color: yellow; font-size: 1.2em;");
+    console.log(`Mouse Clicked at: (${canvasMouseX.toFixed(2)}, ${canvasMouseY.toFixed(2)})`);
+    console.log(`Button Center is at: (${bx.toFixed(2)}, ${by.toFixed(2)})`);
+    console.log(`Button Radius is: ${radius.toFixed(2)}`);
+    console.log(`Distance from center: ${distance.toFixed(2)}`);
+    console.log(`Is it a hit? ${hitDelete ? "YES ✅" : "NO ❌"}`);
+    // --------------------
 
     if (hitDelete) {
+        console.log("Delete button clicked!");
         shapes.splice(selectedShapeIndex, 1);
         selectedShapeIndex = -1;
         isResizing = false;
@@ -1076,7 +1161,7 @@ async function renderGalleryGrid() {
 
         thumbContainer.appendChild(visualElement);
         thumbContainer.appendChild(deleteBtn);
-        return thumbContainer; // The promise resolves with the finished element
+        return thumbContainer; 
     });
 
     // 2. Wait for all thumbnails to be created in memory.
@@ -1199,6 +1284,36 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
+    // === Setup manual class input ===
+    try {
+        const response = await fetch('/api/get-class-colors/');
+        predefinedClassColors = await response.json();
+        
+        // Populate predefined classes
+        Object.keys(predefinedClassColors).sort().forEach(className => {
+            const option = document.createElement('option');
+            option.value = className;
+            option.textContent = className.charAt(0).toUpperCase() + className.slice(1);
+            vehicleClassSelect.appendChild(option);
+        });
+
+        // Add separator and "Other" option
+        const separator = document.createElement('option');
+        separator.disabled = true;
+        separator.textContent = '──────────';
+        vehicleClassSelect.appendChild(separator);
+        
+        const otherOption = document.createElement('option');
+        otherOption.value = 'other';
+        otherOption.textContent = 'Other...';
+        vehicleClassSelect.appendChild(otherOption);
+
+    } catch (error) {
+        console.error("Failed to load predefined classes:", error);
+    }
+    setupClassInputHandler();
+    loadImageAndAnnotations();
+
     // === Color pickers for each class ===
     document.querySelectorAll('.color-picker').forEach(picker => {
         picker.addEventListener('input', (e) => {
@@ -1207,12 +1322,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
+
+
     // Floating overlay collapsible Gallery (newly developed by Bryan to replace bottom dock image list)
     // Declare variables 
     const viewAllBtn = document.getElementById("view-all-btn");
     const galleryGrid = document.getElementById("gallery-grid");
     const closeGalleryBtn = document.getElementById("close-gallery-btn");
 
+    // Draggable view-all-btn
     dragElement(viewAllBtn);
 
     // This replaces the code block of the original code 
@@ -1639,247 +1757,6 @@ async function deleteImageFromSession(id) {
 }
 
 window.deleteImageFromSession = deleteImageFromSession;
-
-// -----Bottom Dock controller-----
-// (() => {
-//     const dock = document.getElementById('dock');
-//     if (!dock) return;
-
-//     const rail = document.getElementById('thumb-rail');
-//     const toggleBtn = document.getElementById('dock-toggle');
-//     const countEl = document.getElementById('dock-count');
-
-//     // ---- load persisted height/collapse ----
-//     const h = +localStorage.getItem('dock.h');
-//     if (h && h >= 20 && h <= 100) dock.style.setProperty('--dock-h', `${h}px`);
-//     const collapsed = localStorage.getItem('dock.collapsed') === '1';
-//     dock.dataset.collapsed = String(collapsed);
-//     toggleBtn.setAttribute('aria-expanded', (!collapsed).toString());
-
-//     // ---- collapse/expand ----
-//     toggleBtn.addEventListener('click', () => {
-//         const newState = dock.dataset.collapsed !== 'true' ? 'true' : 'false';
-//         dock.dataset.collapsed = newState;
-//         localStorage.setItem('dock.collapsed', newState === 'true' ? '1' : '0');
-//         toggleBtn.setAttribute('aria-expanded', (newState !== 'true').toString());
-//     });
-
-//     // ---- Jump to an image by index in the current batch ----
-//     window.gotoIndex = async function gotoIndex(idx) {
-//     const ids = getBatchIds();
-//     if (!ids.length) return;
-
-//     const clamped = Math.max(0, Math.min(idx, ids.length - 1));
-//     const targetId = ids[clamped];
-
-//     // Update global index first so dock can highlight optimistically
-//     window.currentIndex = clamped;
-
-//     // handles saving + loading
-//     const meta = await fetchIndex(targetId);  // {index, total}
-//     await gotoImage(targetId, meta);
-
-//     // Keep the dock in sync
-//     if (typeof window.updateDockActive === 'function') window.updateDockActive();
-//     };
-
-//     // ---- thumbnail helpers ----
-//     const THUMB_URL = (id) => `/thumb/${id}/`;  
-//     const SELECT = (idx) => typeof gotoIndex === 'function' ? gotoIndex(idx) : null;
-//     // const livePreviewCanvas = document.getElementById('lp-canvas'); 
-//     const livePreviewSection = document.getElementById('live-preview');
-//     const originalLpParent = livePreviewSection ? livePreviewSection.parentElement : null;
-
-//     // Borrowing functions from Live Preview 
-//     function PREVIEW_IMAGE(id, boxes, imageUrl, imageWidth, imageHeight) {
-//         // Create the fixed overlay/modal container and "borrow" canvas from Live Preview
-//         const overlay = document.createElement('div');
-//         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:grid;place-items:center;padding:24px;';
-//         const canvas = document.getElementById('lp-canvas'); 
-        
-//         if (!canvas || !originalLpParent) {
-//             console.error("Live Preview Canvas or its original parent not found. Cannot show preview.");
-//             return;
-//         }
-
-//         // Temporarily move the canvas into the new overlay
-//         // NOTE: This automatically removes it from the #live-preview section.
-//         overlay.append(canvas);
-        
-//         // Temporarily set canvas styles for large modal view
-//         const originalCanvasStyle = canvas.style.cssText;
-//         canvas.style.cssText = 'max-width:90vw;max-height:85vh;border-radius:10px;display:block;background:#111;';
-        
-//         // Set up the close handler to restore the element
-//         overlay.addEventListener('click', (e) => {
-//             // Only close if clicking outside the canvas
-//             if (canvas.contains(e.target)) return;
-            
-//             // Restore the canvas to its original parent (#live-preview section)
-//             livePreviewSection.append(canvas); 
-//             canvas.style.cssText = originalCanvasStyle; 
-//             overlay.remove(); 
-//         });
-
-//         // Append the overlay to the body
-//         document.body.append(overlay); 
-        
-//         if (typeof window.pushLivePreview === 'function') {
-//             const boxesForPreview = toPreviewBoxes(boxes); 
-            
-//             // Push the new frame with a small delay to allow DOM layout 
-//             window.pushLivePreview({ 
-//                 imageUrl: imageUrl, 
-//                 boxes: boxesForPreview,
-//                 itemId: id, 
-//                 ts: Date.now(),
-//                 imageWidth: imageWidth,
-//                 imageHeight: imageHeight
-//             });
-//         }
-//     }
-
-//     // ---- virtualization: lazy load with IntersectionObserver ----
-//     const io = new IntersectionObserver((entries) => {
-//         entries.forEach((en) => {
-//         if (en.isIntersecting) {
-//             const t = en.target;
-//             const id = t.getAttribute('data-id');
-//             const img = t.querySelector('img');
-//             if (!img.getAttribute('src')) img.src = THUMB_URL(id);
-//             io.unobserve(t);
-//         }
-//         });
-//     }, { root: rail, rootMargin: '200px', threshold: 0.01 });
-
-//     // ---- render the rail ----
-//     window.renderDock = function renderDock() {
-//         if (!Array.isArray(window.imageSet)) return;
-//         const images = window.imageSet;
-//         countEl.textContent = images.length;
-        
-
-//         rail.innerHTML = '';
-//         images.forEach((id, idx) => {
-//         const li = document.createElement('button');
-//         li.type = 'button';
-//         li.className = 'thumb';
-//         li.setAttribute('data-id', id);
-//         li.setAttribute('role', 'option');
-//         li.setAttribute('aria-label', `Image ${idx + 1}`);
-//         if (idx === window.currentIndex) li.dataset.active = 'true';
-
-//         li.innerHTML = `
-//             <img alt="">
-//             <div class="opts">
-//                 <button class="opt prev"  type="button">Preview</button>
-//                 <button class="opt sel"   type="button">Select</button>
-//                 <button class="opt del"   type="button">Delete</button>
-//             </div>
-//         `;
-
-//         li.querySelector('.opt.sel') .addEventListener('click', async (e) => { 
-//             e.stopPropagation(); 
-//             const currentActive = document.querySelector('.thumb[data-active="true"]');
-//             if (currentActive) {
-//                 currentActive.removeAttribute('data-active');
-//             }
-//             SELECT(idx); 
-//             li.dataset.active = 'true';
-//         });
-//         li.querySelector('.opt.prev').addEventListener('click', async (e) => { 
-//             e.stopPropagation(); 
-//             const previewData = await fetchAnnotationsById(id); 
-//             const boxes = previewData.annotations.map(box => ({
-//                 x: box.x, 
-//                 y: box.y, 
-//                 w: box.width, 
-//                 h: box.height,
-//                 label: box.label, 
-//                 color: box.color 
-//             }));
-//             PREVIEW_IMAGE(id, boxes, previewData.imageUrl, previewData.originalWidth, previewData.originalHeight); 
-//         });
-//         // ---- delete image ----
-//         li.querySelector('.opt.del').addEventListener('click', async (e) => {
-//             e.stopPropagation();
-//             await deleteImageFromSession(id); 
-//             // Re-sync the in-memory list used by the dock and refresh the rail
-//             window.imageSet = (JSON.parse(localStorage.getItem('imageSet') || '[]')).map(String);
-//             if (typeof renderDock === 'function') renderDock();
-//             if (typeof updateDockActive === 'function') updateDockActive();
-//             await ensureSaved();
-//         });
-
-//         rail.appendChild(li);
-//         io.observe(li);
-//         });
-//     };
-
-//     // wire paging behavior with smooth next/prev
-//     window.updateDockActive = function updateDockActive() {
-//         const kids = rail.children;
-//         for (let i = 0; i < kids.length; i++) {
-//         kids[i].toggleAttribute('data-active', i === window.currentIndex);
-//         kids[i].setAttribute('aria-selected', i === window.currentIndex ? 'true' : 'false');
-//         }
-//         // keep current centered
-//         const currentEl = rail.children[window.currentIndex];
-//         if (currentEl) currentEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-//     };
-
-//    (function initDockPaging(){
-//         const rail = document.getElementById('thumb-rail');
-//         if (!rail) return;
-
-//         const prevBtn = document.getElementById('dock-prev');
-//         const nextBtn = document.getElementById('dock-next');
-
-//         // How far to move per page (≈ visible width minus a little)
-//         const pageSize = () => Math.max(120, Math.floor(rail.clientWidth * 0.9));
-
-//         function page(direction){  // -1 = left, +1 = right
-//             rail.scrollBy({ left: direction * pageSize(), behavior: 'smooth' });
-//         }
-
-//         function updatePagerDisabled(){
-//             // Pad by 2px to avoid flicker at edges
-//             const maxLeft = rail.scrollWidth - rail.clientWidth;
-//             const left    = rail.scrollLeft;
-//             prevBtn.disabled = left <= 2;
-//             nextBtn.disabled = left >= maxLeft - 2;
-//         }
-
-//         // Clicks
-//         prevBtn.addEventListener('click', () => page(-1));
-//         nextBtn.addEventListener('click', () => page(+1));
-
-//         // Keyboard when the rail has focus
-//         rail.tabIndex = 0; 
-//         rail.addEventListener('keydown', (e) => {
-//             if (e.key === 'ArrowLeft')  { e.preventDefault(); page(-1); }
-//             if (e.key === 'ArrowRight') { e.preventDefault(); page(+1); }
-//             if (e.key === 'Home')       { e.preventDefault(); rail.scrollTo({left: 0, behavior:'smooth'}); }
-//             if (e.key === 'End')        { e.preventDefault(); rail.scrollTo({left: rail.scrollWidth, behavior:'smooth'}); }
-//         });
-
-//         // Keep the disabled state correct
-//         rail.addEventListener('scroll', updatePagerDisabled, { passive:true });
-//         window.addEventListener('resize', () => {
-//             // Snap to nearest page after big resizes
-//             const newLeft = Math.round(rail.scrollLeft / pageSize()) * pageSize();
-//             rail.scrollTo({ left: newLeft });
-//             updatePagerDisabled();
-//         });
-
-//         // Initial state (after first render)
-//         // requestAnimationFrame(updatePagerDisabled);
-//         window._updateDockPager = () => updatePagerDisabled();
-//         requestAnimationFrame(() => window._updateDockPager?.());
-//     })();
-
-//     if (Array.isArray(window.imageSet)) renderDock();
-// })();
 
 // ----- Class Counts helpers -----
 function countsFor(shapes) {

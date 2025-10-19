@@ -50,22 +50,43 @@ main {
     position: relative;
     background: var(--bs-secondary) !important;
     color: #000000 !important;
-    /* layout to match model container */
     display: inline-flex;
     align-items: center;
     gap: .5rem;
 }
 
-#vehicle-class-container .form-select.form-select-sm {
+#vehicle-class-container input[type="color"] {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+  pointer-events: none; 
+}
+
+#vehicle-class-container .form-select-sm,
+#vehicle-class-container .form-control-sm {
     width: auto;
-    min-width: 190px;
-    line-height: 1.5;
+    min-width: 150px;
+}
+
+#color-picker-wrapper {
+  /* Aligns our custom icon nicely with the other inputs */
+  display: flex;
+  align-items: center;
+}
+
+#color-picker-label {
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%; /* Makes it a circle */
+  cursor: pointer;
+  border: 1px solid #ddd;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  background-image: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
 }
 
 
-#vehicle-class-container label {
-    margin: 0;
-}
 
 #model-select-container {
     position: relative;

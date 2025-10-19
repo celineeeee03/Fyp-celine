@@ -223,6 +223,12 @@ class ImageNavAPIView(APIView):
 
 
 #----------------Annotation----------------------------------#
+def get_class_colors(request):
+    """
+    API endpoint to provide the predefined class colors to the frontend.
+    """
+    return JsonResponse(COLOR_OVERRIDES)
+
 class SaveAnnotationAPIView(APIView):
     permission_classes = [AllowAny]
 
@@ -249,8 +255,11 @@ class SaveAnnotationAPIView(APIView):
                 new_rows.append(Annotation(
                     image=image,
                     x=a['x'], y=a['y'],
-                    width=a['width'], height=a['height'],
-                    label=a['label'], source=a['source'],
+                    width=a['width'], 
+                    height=a['height'],
+                    label=a['label'], 
+                    source=a['source'],
+                    color=a.get('color')
                 ))
             if new_rows:
                 Annotation.objects.bulk_create(new_rows)
@@ -277,6 +286,7 @@ class GetAnnotationsAPIView(APIView):
                         "width": ann.width,
                         "height": ann.height,
                         "label": ann.label,
+                        "color": ann.color,
                     }
                     for ann in annotations
                 ]
