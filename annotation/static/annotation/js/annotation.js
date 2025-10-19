@@ -199,8 +199,10 @@ function getCurrentClassInfo() {
         return { label: customLabel, color: color, isNew: !customClasses[customLabel] };
     }
     
+    // predefined colors first, then check custom colors
     const label = selectedValue;
-    return { label: label, color: predefinedClassColors[label], isNew: false };
+    const color = predefinedClassColors[label] || customClasses[label];
+    return { label: label, color: color, isNew: false };
 }
 
 // Helper function to manage the UI state
@@ -1770,7 +1772,16 @@ function entriesSorted(countMap) {
 }
 
 function colorFor(label) {
-    return (classColors && classColors[label]) || '#888';
+    // First, look in the predefined colors from the server.
+    if (predefinedClassColors && predefinedClassColors[label]) {
+        return predefinedClassColors[label];
+    }
+    // If not found, look in the custom colors you've created.
+    if (customClasses && customClasses[label]) {
+        return customClasses[label];
+    }
+    // If it's not in either list, use a neutral fallback color.
+    return '#808080'; // A neutral gray
 }
 
 // update the cache for any image so 'All images' can use it without a re-fetch
