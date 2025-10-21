@@ -180,7 +180,7 @@ let classColors = {
 };
 
 const colorPicker = document.getElementById('color-picker');
-let currentColor = colorPicker ? colorPicker.value : '#FF0000';
+let currentColor = colorPicker ? colorPicker.value : '#808080';
 
 if (colorPicker) {
     colorPicker.addEventListener('input', () => {
@@ -1118,16 +1118,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     // === Prev / Next Buttons ===
     if (nextBtn) nextBtn.addEventListener('click', async (e) => {
         e.preventDefault();
-        const meta = await fetchNeighbor('next');
-        gotoImage(meta.image_id, meta);
-        if (typeof updateDockActive === 'function') updateDockActive();
+        try {
+            const meta = await fetchNeighbor('next');
+            if (meta && meta.image_id) {
+                gotoImage(meta.image_id, meta);
+                if (typeof updateDockActive === 'function') updateDockActive();
+            } else {
+                console.error("Failed to get next image:", meta);
+                alert("Could not navigate to the next image. It might have been deleted.");
+            }
+        } catch (error) {
+            console.error("Navigation error:", error);
+        }
     });
 
     if (prevBtn) prevBtn.addEventListener('click', async (e) => {
         e.preventDefault();
-        const meta = await fetchNeighbor('prev');
-        gotoImage(meta.image_id, meta);
-        if (typeof updateDockActive === 'function') updateDockActive();
+        try {
+            const meta = await fetchNeighbor('prev');
+            if (meta && meta.image_id) {
+                gotoImage(meta.image_id, meta);
+                if (typeof updateDockActive === 'function') updateDockActive();
+            } else {
+                console.error("Failed to get previous image:", meta);
+                alert("Could not navigate to the previous image. It might have been deleted.");
+            }
+        } catch (error) {
+            console.error("Navigation error:", error);
+        }
     });
 
     // === Toolbar tools ===
