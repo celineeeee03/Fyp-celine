@@ -596,94 +596,6 @@ canvas.addEventListener('mouseup', async() => {
     }
 });
 
-// Click handler for direct delete the annotation box
-canvas.addEventListener('click', async (e) => {
-    // Case 1: Prevent click actions during other operations
-    if (drawing || panning || isMoving || isResizing) return;
-
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const canvasMouseX = (e.clientX - rect.left) * scaleX;
-    const canvasMouseY = (e.clientY - rect.top) * scaleY;
-
-    let hit = -1;
-    for (let i = shapes.length - 1; i >= 0; i--) {
-        const shape = shapes[i];
-        const drawX = (shape.x * imageScaleX) + canvasOffsetX;
-        const drawY = (shape.y * imageScaleY) + canvasOffsetY;
-        const drawW = shape.w * imageScaleX;
-        const drawH = shape.h * imageScaleY;
-        if (canvasMouseX >= drawX && canvasMouseX <= drawX + drawW && canvasMouseY >= drawY && canvasMouseY <= drawY + drawH ){
-            hit = i;
-            break;
-        }
-    }
-
-    if (hit === -1) {
-        selectedShapeIndex = -1;
-        drawAll(hoverIndex);
-        return;
-    }
-
-    // select what we clicked
-    selectedShapeIndex = hit;
-
-    const s = shapes[selectedShapeIndex];
-    const x = (s.x * imageScaleX) + canvasOffsetX;
-    const y = (s.y * imageScaleY) + canvasOffsetY;
-    const w = s.w * imageScaleX;
-    const h = s.h * imageScaleY;
-    const fs = Math.max(minFontSize, Math.min(h * 0.2, maxFontSize));
-    const r  = fs / 1.5;
-    const bx = x + w;
-    const by = y;
-    const distance = Math.hypot(canvasMouseX - bx, canvasMouseY - by);
-    const radius = r / 2;
-    const hitDelete = distance <= radius;
-
-    // --- DEBUGGING LOGS ---
-    console.clear(); // Clears old logs to keep it clean
-    console.log("%c--- Click Debug ---", "color: yellow; font-size: 1.2em;");
-    console.log(`Mouse Clicked at: (${canvasMouseX.toFixed(2)}, ${canvasMouseY.toFixed(2)})`);
-    console.log(`Button Center is at: (${bx.toFixed(2)}, ${by.toFixed(2)})`);
-    console.log(`Button Radius is: ${radius.toFixed(2)}`);
-    console.log(`Distance from center: ${distance.toFixed(2)}`);
-    console.log(`Is it a hit? ${hitDelete ? "YES ✅" : "NO ❌"}`);
-    // --------------------
-
-    if (hitDelete) {
-        console.log("Delete button clicked!");
-        shapes.splice(selectedShapeIndex, 1);
-        selectedShapeIndex = -1;
-        isResizing = false;
-        isMoving = false;
-        resizeHandle = '';
-        drawAll(hoverIndex);
-        updateShapeList();
-        saveHistoryState();
-        await ensureSaved();
-    } else {
-        drawAll(hoverIndex);
-        updateShapeList(); 
-    }
-});
-
-// Delete selected box with delete/backspace with keyboard support
-document.addEventListener('keydown', async(e) => {
-    if (e.key!== 'Delete' && e.key!== 'Backspace') 
-        return;
-    if (selectedShapeIndex === -1) return;
-
-    shapes.splice(selectedShapeIndex, 1);
-    selectedShapeIndex = -1;
-    selectedShapeIndex = -1;
-
-    drawAll();
-    updateShapeList();
-    saveHistoryState();
-    await ensureSaved();
-});
 
 
 // -----Draw all bounding boxes-----
@@ -723,20 +635,7 @@ function drawAll(hover = -1) {
             ctx.fillRect(drawX - halfHandle, drawY + drawH - halfHandle, handleSize, handleSize);
             ctx.fillRect(drawX + drawW - halfHandle, drawY + drawH - halfHandle, handleSize, handleSize);
             
-            // --- DRAW DELETE BUTTON ---
-            const buttonSize = dynamicFontSize / 1.5;
-            const buttonX = drawX + drawW - (buttonSize / 2);
-            const buttonY = drawY - (buttonSize / 2);
-
-            ctx.beginPath();
-            ctx.arc(buttonX, buttonY, buttonSize, 0, 2 * Math.PI);
-            ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
-            ctx.fill();
-
-            ctx.fillStyle = '#fff';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('×', buttonX, buttonY); 
+           
 
         } else {
             // default outline
@@ -2032,4 +1931,6 @@ document.addEventListener('click', (e) => {
         if (document.getElementById('lp-canvas')) init();
     });
 })();
+
+
 
