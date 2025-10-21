@@ -86,7 +86,7 @@ MODEL_REGISTRY = {
     # Ultralytics v8m (Ultralytics will auto-download if only the name is given)
     "yolov8m": "yolov8m.pt",
     # Project default (change if you have another default)
-    "custom":  "best.pt",
+    "custom":  "YOLOv11x Custom.pt",
 }
 
 DEFAULT_MODEL_KEY = "yolov11n"
@@ -563,14 +563,31 @@ class ExportCOCOZipAPIView(APIView):
             return Response({"error": str(e)}, status=500)
 
 
-#-----------Clean up API-------------------
+# ----------- Clean up API (with debug logs) -------------------
 @method_decorator(csrf_exempt, name="dispatch")
 class CleanupSessionAPIView(APIView):
     def post(self, request):
+        reason = (
+            request.data.get("reason")
+            or request.POST.get("reason")
+            or ""
+        )
         sid = get_session_id(request)
+        print(f"[CLEANUP DEBUG] Cleanup called with reason='{reason}', session_id='{sid}'")
+
+        # Skip cleanup if reload or reason not explicitly navigation-away
+        if reason != "navigation-away":
+            print("[CLEANUP DEBUG] Skipped cleanup (reason not navigation-away)")
+            return Response({"status": "skipped"})
+
+        # Proceed with cleanup
+        print("[CLEANUP DEBUG] Performing cleanup for session:", sid)
         UploadedImage.objects.filter(session_id=sid).delete()
+
         session_dir = os.path.join(settings.MEDIA_ROOT, "images", sid)
         shutil.rmtree(session_dir, ignore_errors=True)
+
+        print("[CLEANUP DEBUG] Cleanup complete for session:", sid)
         return Response({"status": "ok"})
 
 #-----Make sure URL has no image ids-----
