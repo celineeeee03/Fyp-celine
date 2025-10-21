@@ -337,7 +337,7 @@ class AutoAnnotateAPIView(APIView):
             try: os.remove(tmp_path)
             except OSError: pass
 
-        # 5) Persist + return annotations (labels normalized, colors from your map/fallback)
+        # 5) Persist + return annotations (labels normalized, colors from the map/fallback)
         ann_out = []
         for result in results:
             names = result.names  # {class_id: label}
@@ -345,6 +345,11 @@ class AutoAnnotateAPIView(APIView):
                 cls_id = int(box.cls)
                 raw_label = names.get(cls_id, str(cls_id))
                 label = canonicalize(raw_label)
+                
+                # Check if the cleaned label is in your predefined list
+                if label not in CLASSES:
+                    continue 
+                
                 x1, y1, x2, y2 = map(float, box.xyxy[0].tolist())
 
                 Annotation.objects.create(
