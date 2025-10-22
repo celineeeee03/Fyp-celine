@@ -59,7 +59,7 @@ COLOR_OVERRIDES = {
     'rickshaw': '#FFD54F',
     'scooter': '#607D8B',
     'suv': '#B388FF',
-    'taxi': '#4DD0E1',
+    'taxi': "#4DE183",
     'three wheelers -CNG-': '#EF5350',
     'truck': '#E76F51',
     'van': '#7CB342',
