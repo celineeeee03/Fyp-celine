@@ -590,6 +590,7 @@ main {
 .import-status__title {
   font-weight: 600;
   margin-bottom: 6px;
+  font-size: 18px;
 }
 
 .import-status__list {
@@ -599,7 +600,7 @@ main {
   max-height: 180px;
   overflow-y: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.4;
 }
 
