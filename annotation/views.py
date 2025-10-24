@@ -82,14 +82,14 @@ LABEL_ALIASES = {
 
 MODEL_REGISTRY = {
     # Your YOLOv11 (best.pt) path
-    "yolov11n": "best.pt",
+    "yolov11x": "best.pt",
     # Ultralytics v8m (Ultralytics will auto-download if only the name is given)
     "yolov8m": "yolov8m.pt",
     # Project default (change if you have another default)
     "custom":  "YOLOv11x Custom.pt",
 }
 
-DEFAULT_MODEL_KEY = "yolov11n"
+DEFAULT_MODEL_KEY = "custom"
 
 #----------------HELPER----------------------------------#
 def get_session_id(request):
