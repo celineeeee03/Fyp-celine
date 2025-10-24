@@ -111,7 +111,7 @@ function getCSRFToken() {
 }
  
 function getSelectedModel() {
-  return document.getElementById('model-select')?.value || 'yolov11n';
+  return document.getElementById('model-select')?.value || 'yolov11x';
 }
 
 // Isolate annotation fetching from live preview loader (This is for thumbnail's ID directly)
